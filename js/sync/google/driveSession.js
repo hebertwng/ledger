@@ -7,7 +7,7 @@ import { createSyncEngine, SyncError, isClockSkewed } from '../syncEngine.js';
 import { buildSyncDocument, parseSyncDocument, hasUserData } from '../syncDocument.js';
 import { createDriveApi, revisionOf } from './driveApi.js';
 import { createDriveAdapter, roleOf } from './driveAdapter.js';
-import { createGoogleAuth } from './googleAuth.js';
+import { createGoogleAuth, APPDATA_SCOPE } from './googleAuth.js';
 import { pickSyncFile } from './picker.js';
 import { getGoogleConfig, canUsePicker } from './googleConfig.js';
 import { getLocalAdapter, setRemoteAdapter, SYNC_STATES } from '../../storage/persistence.js';
@@ -346,4 +346,46 @@ export async function removeShare(permissionId) {
 export function getSyncFileLink() {
   const fileId = session?.config?.fileId;
   return fileId ? `https://drive.google.com/file/d/${encodeURIComponent(fileId)}/view` : null;
+}
+
+// --- Pasta oculta do app no Drive (configurações pessoais, ex.: chave do Gemini) -----------
+// Só funciona com a sincronização ativa: a pasta é da conta Google conectada.
+
+// Já dá para ler/gravar na pasta oculta sem abrir janela do Google.
+export function hasAppDataAccess() {
+  return Boolean(session && auth?.hasScope(APPDATA_SCOPE));
+}
+
+/**
+ * Garante a permissão da pasta oculta. Chamar SÓ num clique: pode abrir a janela do Google (na
+ * primeira vez, para a pessoa autorizar; ou quando o acesso ao Google expirou).
+ */
+export async function ensureAppDataAccess() {
+  const config = readSyncConfig();
+  if (config?.provider !== 'drive') throw new SyncError('notSynced', 'Sincronização com o Google desligada.');
+  ensureAuth(config.account?.email);
+  if (hasAppDataAccess()) return;
+  const hadToken = auth.hasToken();
+  await auth.requestScopes([APPDATA_SCOPE]);
+  if (!engine) activate(config);
+  // O acesso tinha expirado: aproveita o token novo e sincroniza o que estava na fila.
+  if (!hadToken) syncNow({ force: true });
+}
+
+export async function readAppDataFile(name) {
+  if (!hasAppDataAccess()) throw new SyncError('auth', 'Sem acesso à pasta do app no Drive.');
+  const file = await api.findAppDataFile(name);
+  return file ? api.download(file.id) : null;
+}
+
+export async function writeAppDataFile(name, content) {
+  if (!hasAppDataAccess()) throw new SyncError('auth', 'Sem acesso à pasta do app no Drive.');
+  const file = await api.findAppDataFile(name);
+  return file ? api.updateAppDataFile(file.id, content) : api.createAppDataFile(name, content);
+}
+
+export async function deleteAppDataFile(name) {
+  if (!hasAppDataAccess()) throw new SyncError('auth', 'Sem acesso à pasta do app no Drive.');
+  const file = await api.findAppDataFile(name);
+  if (file) await api.deleteFile(file.id);
 }

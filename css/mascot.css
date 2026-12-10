@@ -653,3 +653,302 @@
   border-color: var(--color-primary);
   box-shadow: 0 0 0 3px var(--color-primary-soft);
 }
+
+/* ---------- Conversa com Ledi (js/ai/lediChat.js) ---------- */
+.mascot-card--chat {
+  width: min(400px, calc(100vw - 100px));
+  height: min(600px, calc(100vh - 40px));
+  padding: 0;
+  display: flex;
+  flex-direction: column;
+  overflow: hidden;
+}
+
+.mascot-card--chat[hidden] {
+  display: none;
+}
+
+.ledi-chat {
+  display: flex;
+  flex-direction: column;
+  height: 100%;
+  min-height: 0;
+}
+
+.ledi-chat__head {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+  padding: 14px 14px 10px 18px;
+  border-bottom: 1px solid var(--color-border-soft);
+}
+
+.ledi-chat__head div {
+  display: flex;
+  flex-direction: column;
+}
+
+.ledi-chat__head small {
+  font-size: 0.72rem;
+  color: var(--color-text-soft);
+}
+
+.ledi-chat__messages {
+  flex: 1;
+  min-height: 0;
+  overflow-y: auto;
+  list-style: none;
+  margin: 0;
+  padding: 14px;
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+}
+
+.ledi-msg {
+  max-width: 88%;
+  padding: 10px 12px;
+  border-radius: 16px;
+  font-size: 0.88rem;
+  line-height: 1.45;
+  overflow-wrap: anywhere;
+}
+
+.ledi-msg p,
+.ledi-msg ul,
+.ledi-msg ol {
+  margin: 0 0 6px;
+}
+
+.ledi-msg > :last-child {
+  margin-bottom: 0;
+}
+
+.ledi-msg ul,
+.ledi-msg ol {
+  padding-left: 18px;
+}
+
+.ledi-msg h3 {
+  margin: 6px 0 2px;
+  font-size: 0.9rem;
+}
+
+.ledi-msg--ledi {
+  align-self: flex-start;
+  background: var(--color-primary-soft);
+  border-bottom-left-radius: 4px;
+}
+
+.ledi-msg--ledi.is-error {
+  background: var(--color-danger-soft);
+}
+
+.ledi-msg--user {
+  align-self: flex-end;
+  background: var(--color-primary);
+  color: var(--color-primary-contrast);
+  border-bottom-right-radius: 4px;
+  white-space: pre-wrap;
+}
+
+.ledi-msg--typing {
+  display: flex;
+  gap: 4px;
+  padding: 12px 14px;
+}
+
+.ledi-msg--typing i {
+  width: 7px;
+  height: 7px;
+  border-radius: 50%;
+  background: currentColor;
+  opacity: 0.4;
+  animation: ledi-typing 1s ease-in-out infinite;
+}
+
+.ledi-msg--typing i:nth-child(2) { animation-delay: 0.15s; }
+.ledi-msg--typing i:nth-child(3) { animation-delay: 0.3s; }
+
+@keyframes ledi-typing {
+  50% { opacity: 1; transform: translateY(-3px); }
+}
+
+.ledi-msg .gemini-preview {
+  margin-top: 8px;
+  background: var(--color-surface);
+}
+
+.ledi-msg .gemini-preview pre {
+  max-height: 180px;
+}
+
+.ledi-msg__actions {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 6px;
+  margin-top: 8px;
+}
+
+.ledi-msg__link {
+  display: inline-block;
+  margin-top: 6px;
+  font-weight: 700;
+  color: var(--color-primary);
+  text-decoration: underline;
+}
+
+.ledi-tx-list {
+  list-style: none;
+  margin: 8px 0 0;
+  padding: 0;
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+}
+
+.ledi-tx {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  padding: 8px 10px;
+  border-radius: 12px;
+  background: var(--color-surface);
+  border: 1px solid var(--color-border-soft);
+}
+
+.ledi-tx__icon {
+  display: inline-flex;
+  flex-shrink: 0;
+  width: 28px;
+  height: 28px;
+  align-items: center;
+  justify-content: center;
+  border-radius: 50%;
+}
+
+.ledi-tx--expense .ledi-tx__icon { background: var(--color-danger-soft); color: var(--color-danger); }
+.ledi-tx--income .ledi-tx__icon { background: var(--color-success-soft); color: var(--color-success); }
+
+.ledi-tx__main {
+  flex: 1;
+  min-width: 0;
+  display: flex;
+  flex-direction: column;
+}
+
+.ledi-tx__main strong,
+.ledi-tx__main small {
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.ledi-tx__main small {
+  font-size: 0.72rem;
+  color: var(--color-text-soft);
+}
+
+.ledi-tx__side {
+  display: flex;
+  flex-direction: column;
+  align-items: flex-end;
+  gap: 4px;
+}
+
+.ledi-tx__amount {
+  font-size: 0.85rem;
+  white-space: nowrap;
+}
+
+.ledi-chat__chips {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 6px;
+  padding: 0 14px 8px;
+}
+
+.ledi-chip {
+  display: inline-flex;
+  align-items: center;
+  gap: 5px;
+  flex-shrink: 0;
+  padding: 6px 10px;
+  border-radius: var(--radius-pill);
+  border: 1px solid var(--color-border-soft);
+  background: var(--color-surface);
+  color: var(--color-text);
+  font: inherit;
+  font-size: 0.78rem;
+  font-weight: 600;
+  cursor: pointer;
+}
+
+.ledi-chip:hover:not(:disabled) {
+  border-color: var(--color-primary);
+  color: var(--color-primary);
+}
+
+.ledi-chip:disabled {
+  opacity: 0.5;
+  cursor: default;
+}
+
+.ledi-chat__form {
+  display: flex;
+  align-items: flex-end;
+  gap: 8px;
+  padding: 0 14px;
+}
+
+.ledi-chat__form textarea {
+  flex: 1;
+  resize: none;
+  min-height: 44px;
+  max-height: 120px;
+  padding: 10px 12px;
+  border-radius: 14px;
+  border: 1px solid var(--color-border-soft);
+  background: var(--color-surface);
+  color: var(--color-text);
+  font: inherit;
+  font-size: 0.88rem;
+}
+
+.ledi-chat__form textarea:focus {
+  outline: 2px solid var(--color-primary);
+  outline-offset: 0;
+}
+
+.ledi-chat__send {
+  flex-shrink: 0;
+  width: 44px;
+  height: 44px;
+  border-radius: 50%;
+  background: var(--color-primary) !important;
+  color: var(--color-primary-contrast) !important;
+}
+
+.ledi-chat__send:disabled {
+  opacity: 0.5;
+}
+
+.ledi-chat__privacy {
+  display: flex;
+  gap: 5px;
+  align-items: flex-start;
+  margin: 8px 14px 12px;
+  font-size: 0.7rem;
+  line-height: 1.35;
+  color: var(--color-text-soft);
+}
+
+.ledi-chat__privacy svg {
+  flex-shrink: 0;
+  margin-top: 1px;
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .ledi-msg--typing i { animation: none; opacity: 0.7; }
+}

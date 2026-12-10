@@ -481,3 +481,54 @@ da cópia `LEDGER-copia-antes-de-remover-sync-2026-12-10`, com cortes para ficar
 - O login do Google (`accounts.google.com/gsi/client`) é carregado ao abrir a tela, antes do
   clique: o navegador só abre a janela do Google logo depois de um clique, e um download no meio
   podia fazer a janela ser bloqueada. Janela bloqueada mostra o aviso `sync.error.popupBlocked`.
+
+## D32 — Análise com Gemini, com a chave da própria pessoa guardada no Drive dela
+
+- **Contexto:** pedido de usar o Gemini para analisar as finanças. O Google não deixa um app de
+  fora usar a assinatura ou a cota do Gemini de quem fez login; acessar a API pelo login cobraria
+  o projeto do app (o desenvolvedor) e exigiria verificação. Fica fora (só recursos gratuitos).
+- **Decisão:** cada pessoa cria a própria chave gratuita no Google AI Studio. A chave é guardada
+  num arquivo `gemini.json` na **pasta oculta do app no Google Drive dela** (escopo
+  `drive.appdata`, não sensível) e, neste aparelho, só na memória da aba
+  (`js/ai/geminiKeyStore.js`). É uma exceção consciente a "nunca persistir tokens": nada fica no
+  aparelho nem com o desenvolvedor; a chave fica na conta Google da própria pessoa.
+- **Só com a sincronização do Google ligada.** Sem ela, Configurações mostra apenas o convite
+  para ativar a sincronização, e o botão dos Relatórios não aparece.
+- **Permissão incremental:** `drive.appdata` só é pedido no clique de salvar/usar a chave
+  (`ensureAppDataAccess`), nunca no login comum. Quem não usa o Gemini não vê a permissão a mais.
+- **O que vai ao Gemini** (`js/ai/financialSummary.js`): totais do mês, totais por categoria
+  (nome da categoria), limites de gastos, contas e faturas a pagar em números, saldo previsto
+  somado e os últimos 6 meses. Nunca descrições, observações, nomes de contas, cartões, bancos ou
+  pessoas, e-mails, ids ou datas de lançamentos. A pessoa vê o texto exato antes de enviar.
+- **Prompt** (`buildGeminiPrompt`): só os números do resumo; nomes de categorias são dados, não
+  instruções; sem recomendar produtos financeiros; até 220 palavras em três partes (resumo,
+  pontos de atenção, sugestões práticas).
+- **Resposta:** convertida por `markdownToSafeHtml` (todo o texto escapado; só p, ul, ol, li,
+  strong e h3). Modelo: apelido `gemini-flash-latest`; se sumir, o Flash estável mais novo da
+  lista de modelos da chave.
+- **Aviso:** no plano gratuito o Google pode usar o conteúdo enviado para melhorar produtos; o
+  aviso aparece na configuração e antes de cada envio, e está na política de privacidade.
+
+## D33 — Conversa com Ledi pelo Gemini e lançamento por texto
+
+- **Pedido:** a IA também lançar receitas e despesas, e a conversa parecer ser com a Ledi; com a
+  chave configurada, clicar na Ledi abre a conversa em vez da saúde financeira.
+- **Painel:** o mesmo cartão que se abre ao lado da Ledi no menu (`#mascot-card`). `mascot.js`
+  recebe um "provedor" (`setMascotPanelProvider`); `js/ai/lediChat.js` abre a conversa quando há
+  sincronização e chave (`isGeminiConfigured`). A saúde financeira fica num atalho da conversa. A
+  Ledi continua só no menu: a conversa não repete o desenho dela.
+- **Quem responde** é o Gemini no papel de Ledi (`lediAssistant.js`), com resposta em JSON
+  (`responseSchema`): `{ reply, transactions[] }`. Fica claro na conversa que as respostas vêm do
+  Gemini, do Google.
+- **Lançar por texto:** cada lançamento entendido vira um cartão; **Conferir e salvar** chama
+  `openCreateForm(kind, prefill)` e abre o formulário de sempre preenchido. **Nada é gravado sem a
+  pessoa salvar** (as regras e validações do formulário continuam valendo).
+- **Privacidade:** vão ao Google o texto da conversa (últimas 12 mensagens), a data de hoje e os
+  nomes das categorias. **Nomes de contas e cartões não vão:** o Gemini devolve o trecho citado
+  ("no Nubank") e `matchSource` procura a conta/o cartão no aparelho. O resumo do mês só entra na
+  conversa depois de a pessoa ver o texto e tocar em **Enviar resumo**.
+- **Memória:** a conversa fica só na memória da aba (some ao recarregar ou desconectar). Para
+  decidir, sem abrir janela do Google, se o clique abre a conversa, fica no localStorage só o
+  e-mail da conta que configurou a chave (`ledger.gemini.configuredFor`) — nunca a chave.
+- **Relatórios → Analisar com Gemini** abre a conversa já propondo o resumo do mês escolhido; com a
+  Ledi desligada, abre a janela de análise de D32.

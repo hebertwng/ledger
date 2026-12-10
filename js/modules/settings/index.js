@@ -27,6 +27,7 @@ import {
   mascotMessage,
   openGenderChooser,
 } from '../../core/mascot.js';
+import { geminiSettingsHtml, bindGeminiSettings } from '../../ai/geminiUi.js';
 
 function mascotSectionHtml() {
   if (!isMascotAvailable()) return '';
@@ -155,6 +156,7 @@ export async function render(container) {
   // arquivo do grupo traria tudo de volta). Por isso ficam bloqueados até desconectar.
   const syncLocked = isSyncConfigured();
   const locked = syncLocked ? 'disabled' : '';
+  const geminiHtml = await geminiSettingsHtml();
   container.innerHTML = `
     <section class="view">
       <div class="view__header"><h1>${t('modules.settings.title')}</h1></div>
@@ -179,6 +181,8 @@ export async function render(container) {
         ${actionRow('all', 'trash', t('settings.deleteAll.title'), t('settings.deleteAll.description'), `<button type="button" class="button button--danger" id="settings-delete-all" ${locked}>${iconSvg('trash', { size: 16 })} ${t('settings.deleteAll.button')}</button>`, true)}
       </ul>
 
+      ${geminiHtml}
+
       <p class="section-title">${iconSvg('globe', { size: 16 })} ${t('settings.sync.title')}</p>
       <ul class="entity-list settings-list">
         ${actionRow('sync', 'cloud', t('settings.sync.rowTitle'), t('settings.sync.rowDescription'), `<a class="button" href="#/sync">${iconSvg('cloud', { size: 16 })} ${t('settings.sync.open')}</a>`)}
@@ -190,6 +194,7 @@ export async function render(container) {
   bindProfileSection(container);
   bindAppearanceSection(container);
   bindMascotSection(container);
+  bindGeminiSettings(container, () => render(container));
   container.querySelector('#settings-backup').addEventListener('click', downloadBackup);
   container.querySelector('#settings-pre-migration-backup')?.addEventListener('click', () =>
     downloadJson(preMigrationBackup, `ledger-copia-antes-da-atualizacao-${(preMigrationBackup.exportedAt || '').slice(0, 10)}.json`)

@@ -489,6 +489,10 @@ async function noticeForEvent(event, payload) {
       return showNotice(t('notice.syncInviteSent', { email: payload.email || '' }), 'success', { closeLabel: t('notice.close') });
     case 'syncDisconnected':
       return showNotice(t('notice.syncDisconnected'), 'info', { closeLabel: t('notice.close') });
+    case 'geminiKeySaved':
+      return showNotice(t('notice.geminiKeySaved'), 'success', { closeLabel: t('notice.close') });
+    case 'geminiKeyRemoved':
+      return showNotice(t('notice.geminiKeyRemoved'), 'info', { closeLabel: t('notice.close') });
     default:
       return null;
   }
@@ -631,6 +635,42 @@ export async function mascotReact(event, payload = {}) {
       case 'syncError':
         lastSyncReactionAt = Date.now();
         play('error', payload.message || t('mascot.say.error'), 'alert');
+        return;
+      // Análise com Gemini (js/ai/geminiUi.js)
+      case 'geminiKeySaved':
+        play('celebrate', t('mascot.say.geminiKeySaved'), 'party', { ms: 3600 });
+        return;
+      case 'geminiKeyFound':
+        play('ok', t('mascot.say.geminiKeyFound'));
+        return;
+      case 'geminiKeyRemoved':
+        play('ok', t('mascot.say.geminiKeyRemoved'));
+        return;
+      case 'geminiNeedsKey':
+        play('think', t('mascot.say.geminiNeedsKey'), 'warn', { ms: 4200 });
+        return;
+      case 'geminiEmpty':
+        play('think', t('mascot.say.geminiEmpty'), '', { ms: 4200 });
+        return;
+      case 'geminiThinking':
+        // Fica pensando enquanto o Gemini responde (a resposta encerra com geminiDone/geminiError).
+        play('think', t('mascot.say.geminiThinking'), '', { ms: 20000 });
+        return;
+      case 'geminiDone':
+        play('celebrate', t('mascot.say.geminiDone'), 'party', { ms: 3600 });
+        return;
+      // Conversa com Ledi (js/ai/lediChat.js): o painel aberto esconde o balão; só a animação reage.
+      case 'lediChatThinking':
+        play('think', '', '', { ms: 20000 });
+        return;
+      case 'lediChatProposed':
+        play('ok', '', '', { ms: 2200 });
+        return;
+      case 'lediChatReplied':
+        play('wave', '', '', { ms: 1800 });
+        return;
+      case 'geminiError':
+        play('error', payload.message || t('mascot.say.error'), 'alert', { ms: 4800 });
         return;
       case 'working':
         play('think', t('mascot.say.thinking'), '', { ms: payload.ms || 2200 });
@@ -822,17 +862,41 @@ function buildDock() {
   });
 }
 
-function toggleCard(force) {
+// Painel alternativo ao clicar em Ledi (hoje: a conversa com Ledi pelo Gemini, js/ai/lediChat.js).
+// provider = { shouldOpen(): boolean, render(container, { showHealth, close }) }
+let panelProvider = null;
+let cardMode = 'health';
+
+export function setMascotPanelProvider(provider) {
+  panelProvider = provider;
+}
+
+// mode: 'auto' (conversa se houver, senão saúde financeira) · 'health' · 'chat'.
+function toggleCard(force, mode = 'auto') {
   const card = dockElement?.querySelector('#mascot-card');
   if (!card) return;
   const open = force ?? card.hidden;
   if (open) {
-    card.innerHTML = healthCardHtml({ withControls: true });
-    bindCardControls(card);
+    const chat = mode === 'chat' || (mode === 'auto' && Boolean(panelProvider?.shouldOpen()));
+    cardMode = chat && panelProvider ? 'chat' : 'health';
+    card.classList.toggle('mascot-card--chat', cardMode === 'chat');
+    if (cardMode === 'chat') {
+      panelProvider.render(card, { showHealth: () => toggleCard(true, 'health'), close: () => toggleCard(false) });
+    } else {
+      card.innerHTML = healthCardHtml({ withControls: true });
+      bindCardControls(card);
+    }
   }
   card.hidden = !open;
   dockElement.classList.toggle('is-card-open', open);
-  if (open && activeStage() === dockStage && dockStage.state === 'idle') play('look', '', '', { ms: 2200 });
+  if (open && cardMode === 'health' && activeStage() === dockStage && dockStage.state === 'idle') play('look', '', '', { ms: 2200 });
+}
+
+// Abre o painel de Ledi de fora (ex.: botão dos Relatórios abre a conversa).
+export function openMascotPanel(mode = 'auto') {
+  if (!isMascotEnabled()) return false;
+  toggleCard(true, mode);
+  return true;
 }
 
 // Painel de saúde financeira: nível, pontuação e os quatro fatores com quanto cada um soma.
@@ -888,7 +952,7 @@ export function healthCardHtml({ withControls = false } = {}) {
 // Com o painel aberto, ele acompanha cada recálculo.
 function refreshOpenCard() {
   const card = dockElement?.querySelector('#mascot-card');
-  if (!card || card.hidden) return;
+  if (!card || card.hidden || cardMode !== 'health') return;
   card.innerHTML = healthCardHtml({ withControls: true });
   bindCardControls(card);
 }

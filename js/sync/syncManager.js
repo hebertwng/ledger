@@ -30,6 +30,11 @@ export {
   shareWith,
   removeShare,
   getSyncFileLink,
+  hasAppDataAccess,
+  ensureAppDataAccess,
+  readAppDataFile,
+  writeAppDataFile,
+  deleteAppDataFile,
 } from './google/driveSession.js';
 
 // Na abertura do app: volta a usar a conexão de antes, se houver.

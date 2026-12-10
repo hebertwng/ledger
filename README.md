@@ -281,6 +281,27 @@ Cloud: o cadastro do app foi feito uma vez por quem publica (D30 em
 
 Sem entrar com o Google, os dados ficam só no navegador; dá para levá-los a outro aparelho com
 **Configurações → Baixar cópia** e **Restaurar cópia**.
+
+### Conversa com Ledi pelo Gemini (opcional, só para quem sincroniza)
+
+Com a chave do Gemini configurada, **clicar na Ledi abre uma conversa** (no lugar do painel de
+saúde financeira, que continua a um toque). As respostas vêm do Gemini, no papel da Ledi:
+
+- **Lançar por texto:** a pessoa escreve `gastei 52,90 no mercado ontem no cartão` e a Ledi
+  devolve o lançamento entendido; **Conferir e salvar** abre o formulário de sempre já preenchido.
+  Nada é gravado sem a pessoa tocar em Salvar. Conta e cartão citados são procurados no aparelho.
+- **Analisar meu mês** (também em **Relatórios → Analisar com Gemini**): a Ledi mostra o resumo
+  exato e só envia se a pessoa aceitar.
+Usa a chave gratuita da própria pessoa, criada no Google AI Studio (o passo a passo está em
+**Configurações → Análise com Gemini**). Detalhes em D32 de
+[docs/decisoes-tecnicas.md](docs/decisoes-tecnicas.md).
+
+- A chave fica na **pasta oculta do LEDGER no Google Drive da pessoa** (permissão
+  drive.appdata, pedida só quando ela configura a chave) e na memória da aba. Nunca no
+  aparelho, no arquivo compartilhado com a família ou com o desenvolvedor.
+- Vai ao Google o que a pessoa escreve na conversa, os nomes das categorias e, se ela aceitar, o
+  resumo do mês. Nunca descrições já registradas nem nomes de contas, cartões ou pessoas.
+
 ## Roteiro de implementação
 
 1. ✅ Etapa 1 — Diagnóstico e arquitetura
@@ -305,6 +326,8 @@ js/
   core/         database (fachada de acesso a dados), router, i18n, theme, app-state, auth, permissions, bootstrap
   storage/      persistência: schema (coleções), persistence (contrato do adaptador), localAdapter (IndexedDB),
                 recordModel (campos de controle de versão), migrations (atualização do esquema com cópia automática)
+  ai/           Gemini: conversa com Ledi (lediChat, lediAssistant), resumo do mês (financialSummary, monthData),
+                chamada à API (gemini), chave no Drive (geminiKeyStore), resposta segura (answerFormat), telas (geminiUi)
   sync/         sincronização com o Google Drive: syncEngine (ciclo), merge (registro a registro), syncDocument
                 (formato do arquivo), syncManager (fachada), google/ (login, Drive API, Picker, credenciais públicas)
   locales/      dicionários pt-BR e en-US

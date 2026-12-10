@@ -14,6 +14,9 @@ import { categoryIconHtml, institutionIconHtml, colorFromText } from '../../util
 import { downloadCsv } from '../../utils/csv.js';
 import { mascotMessage } from '../../core/mascot.js';
 import { renderInvestmentsReport } from '../investments/index.js';
+import { isGeminiAvailable, openGeminiAnalysis } from '../../ai/geminiUi.js';
+import { openLediChat } from '../../ai/lediChat.js';
+import { preloadGoogleSignIn } from '../../sync/syncManager.js';
 
 // Expandido a partir de um clique no gráfico: rola a listagem até a categoria aberta.
 let scrollToExpanded = false;
@@ -92,6 +95,7 @@ export async function render(container) {
             </select>
           </label>
           <label class="switch" title="${t('reports.includePendingHint')}"><input type="checkbox" id="rp-pending" ${state.includePending ? 'checked' : ''} /><span class="switch__track"></span>${t('reports.includePending')}</label>
+          ${isGeminiAvailable() ? `<button type="button" class="button button--soft" id="rp-gemini" data-ledi-hint="mascot.hint.gemini">${iconSvg('sparkles', { size: 16 })} ${t('gemini.analysis.button')}</button>` : ''}
           <button type="button" class="icon-button icon-button--outline" id="rp-print" title="${t('reports.print')}" aria-label="${t('reports.print')}">${iconSvg('invoices', { size: 18 })}</button>
         </div>
       </div>
@@ -101,6 +105,7 @@ export async function render(container) {
       </div>
 
       <div id="rp-body"></div>
+      <div id="rp-modal-slot"></div>
     </section>
   `;
 
@@ -124,6 +129,14 @@ export async function render(container) {
     render(container);
   });
   container.querySelector('#rp-print').addEventListener('click', () => window.print());
+  const geminiButton = container.querySelector('#rp-gemini');
+  if (geminiButton) {
+    preloadGoogleSignIn();
+    // A análise acontece na conversa com Ledi; com Ledi desligada, numa janela.
+    geminiButton.addEventListener('click', () => {
+      if (!openLediChat({ analyzeMonth: state.month })) openGeminiAnalysis(container.querySelector('#rp-modal-slot'), state.month);
+    });
+  }
   for (const tab of container.querySelectorAll('[data-tab]')) {
     tab.addEventListener('click', () => {
       state.tab = tab.dataset.tab;

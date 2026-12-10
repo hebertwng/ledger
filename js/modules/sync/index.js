@@ -29,6 +29,7 @@ import {
 import { buildBackup } from '../../services/dataManagementRepository.js';
 import { todayISODate } from '../../utils/dates.js';
 import { mascotReact } from '../../core/mascot.js';
+import { resetLediChat } from '../../ai/lediChat.js';
 
 // Primeiro nome da conta Google, para a Ledi cumprimentar.
 function firstName(account) {
@@ -533,7 +534,8 @@ function bindStatus(container) {
     const ok = await confirmDialog(message, { confirmLabel: t('sync.disconnect') });
     if (!ok) return;
     await disconnectSync();
-    mascotReact('syncDisconnected');
+    resetLediChat();
+      mascotReact('syncDisconnected');
     render(container);
   });
   const link = getSyncFileLink();

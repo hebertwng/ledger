@@ -4,10 +4,13 @@
 // - Não há "client secret" nem servidor: é o fluxo indicado pelo Google para apps só de navegador.
 // - O token fica SÓ na memória desta aba. Nada é gravado no localStorage nem no IndexedDB; ao
 //   recarregar a página, o app pede um token novo (silenciosamente, se a pessoa já autorizou).
-// - Escopo: drive.file (só os arquivos criados ou abertos pelo app).
+// - Escopo: drive.file (só os arquivos criados ou abertos pelo app). Opcional, pedido só quando a
+//   pessoa configura a análise com Gemini: drive.appdata (pasta oculta do app no Drive dela, onde
+//   fica a chave do Gemini — js/ai/geminiKeyStore.js).
 import { SyncError } from '../syncEngine.js';
 
 export const DRIVE_SCOPE = 'https://www.googleapis.com/auth/drive.file';
+export const APPDATA_SCOPE = 'https://www.googleapis.com/auth/drive.appdata';
 const GIS_SRC = 'https://accounts.google.com/gsi/client';
 const EXPIRY_MARGIN_MS = 60 * 1000;
 
@@ -40,7 +43,7 @@ export function loadScript(src) {
  */
 export function createGoogleAuth({ clientId, loginHint = '' }) {
   let tokenClient = null;
-  let token = null; // { accessToken, expiresAt }
+  let token = null; // { accessToken, expiresAt, scopes }
   let pending = null;
   let hint = loginHint;
 
@@ -57,7 +60,8 @@ export function createGoogleAuth({ clientId, loginHint = '' }) {
   }
 
   // prompt '' = silencioso se a pessoa já autorizou; 'consent' = sempre mostra a janela do Google.
-  async function requestToken(prompt) {
+  // extraScopes: permissões a mais pedidas agora (autorização incremental: as já dadas continuam).
+  async function requestToken(prompt, extraScopes = []) {
     const client = await ensureClient();
     if (pending) return pending;
     pending = new Promise((resolve, reject) => {
@@ -70,14 +74,23 @@ export function createGoogleAuth({ clientId, loginHint = '' }) {
           reject(new SyncError('auth', 'Sem a permissão de acesso aos arquivos do app no Drive.'));
           return;
         }
-        token = { accessToken: response.access_token, expiresAt: Date.now() + Number(response.expires_in || 3600) * 1000 };
+        if (extraScopes.length && !globalThis.google.accounts.oauth2.hasGrantedAllScopes(response, ...extraScopes)) {
+          reject(new SyncError('scopeDenied', 'A permissão pedida não foi concedida.'));
+          return;
+        }
+        token = {
+          accessToken: response.access_token,
+          expiresAt: Date.now() + Number(response.expires_in || 3600) * 1000,
+          scopes: String(response.scope || '').split(/\s+/).filter(Boolean),
+        };
         resolve(token.accessToken);
       };
       client.error_callback = (error) => {
         // Janela fechada pela pessoa ou bloqueada pelo navegador.
         reject(new SyncError(AUTH_ERROR_BY_TYPE[error?.type] || 'auth', error?.message || 'Login cancelado.'));
       };
-      client.requestAccessToken({ prompt, login_hint: hint || undefined });
+      const scope = extraScopes.length ? [DRIVE_SCOPE, ...extraScopes].join(' ') : undefined;
+      client.requestAccessToken({ prompt, login_hint: hint || undefined, ...(scope ? { scope, include_granted_scopes: true } : {}) });
     });
     try {
       return await pending;
@@ -109,6 +122,16 @@ export function createGoogleAuth({ clientId, loginHint = '' }) {
     // Há token que getToken devolve sem pedir outro ao Google (e, portanto, sem abrir janela).
     hasToken() {
       return Boolean(token && token.expiresAt - EXPIRY_MARGIN_MS > Date.now());
+    },
+
+    // O token atual inclui esta permissão (ex.: APPDATA_SCOPE).
+    hasScope(scope) {
+      return Boolean(this.hasToken() && token.scopes?.includes(scope));
+    },
+
+    // Pede uma permissão a mais (num clique: pode abrir a janela do Google).
+    requestScopes(scopes) {
+      return requestToken(hint ? '' : 'consent', scopes);
     },
 
     setLoginHint(email) {

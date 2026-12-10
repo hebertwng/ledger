@@ -49,9 +49,23 @@ let justToggledId = null;
 let monthState = todayISODate().slice(0, 7);
 
 // Permite que outra tela (ex.: os atalhos da Visão geral) abra esta tela já com o formulário de
-// criação pronto, em vez de só navegar para a lista.
-export function openCreateForm(kind) {
-  formState = { mode: 'create', draft: newDraft(kind) };
+// criação pronto, em vez de só navegar para a lista. prefill: campos já preenchidos (ex.: o
+// lançamento que a Ledi montou a partir de uma frase — js/ai/lediChat.js); a pessoa sempre confere
+// e salva pelo formulário.
+export function openCreateForm(kind, prefill = null) {
+  const draft = newDraft(kind);
+  if (prefill) {
+    for (const field of ['description', 'amount', 'date', 'target', 'categoryId']) {
+      if (prefill[field]) draft[field] = prefill[field];
+    }
+    if (typeof prefill.settled === 'boolean') {
+      draft.settled = prefill.settled;
+      draft.settledTouched = true;
+    } else {
+      draft.settled = draft.date <= todayISODate();
+    }
+  }
+  formState = { mode: 'create', draft };
 }
 
 // Permite que a Visão geral abra a lista já posicionada em um mês específico.

@@ -99,6 +99,37 @@ export function createDriveApi({ getToken, fetchImpl = (...args) => fetch(...arg
       });
     },
 
+    // --- Pasta oculta do app (escopo drive.appdata) -------------------------------------
+    // Só o LEDGER enxerga essa pasta; ela não aparece no Drive da pessoa nem pode ser
+    // compartilhada. Guarda apenas configurações do app (hoje: a chave do Gemini).
+    async findAppDataFile(name) {
+      const q = encodeURIComponent(`name='${name.replace(/'/g, '')}' and trashed=false`);
+      const data = await request(`${DRIVE}/files?spaces=appDataFolder&q=${q}&fields=files(id,name)&pageSize=10`);
+      return data.files?.[0] || null;
+    },
+
+    createAppDataFile(name, content) {
+      const boundary = `ledger${Math.random().toString(16).slice(2)}`;
+      const metadata = { name, mimeType: 'application/json', parents: ['appDataFolder'] };
+      return request(`${UPLOAD}/files?uploadType=multipart&fields=id,name`, {
+        method: 'POST',
+        headers: { 'Content-Type': `multipart/related; boundary=${boundary}` },
+        body: multipartBody(metadata, content, boundary),
+      });
+    },
+
+    updateAppDataFile(fileId, content) {
+      return request(`${UPLOAD}/files/${encodeURIComponent(fileId)}?uploadType=media&fields=id,name`, {
+        method: 'PATCH',
+        headers: { 'Content-Type': 'application/json; charset=UTF-8' },
+        body: content,
+      });
+    },
+
+    deleteFile(fileId) {
+      return request(`${DRIVE}/files/${encodeURIComponent(fileId)}`, { method: 'DELETE', parse: 'none' });
+    },
+
     // Conta conectada (nome e e-mail), para mostrar na tela e identificar quem alterou cada registro.
     async getAccount() {
       const data = await request(`${DRIVE}/about?fields=user(displayName,emailAddress)`);

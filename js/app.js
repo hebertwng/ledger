@@ -12,7 +12,8 @@ import { ensureOccurrencesThrough } from './services/transactionRepository.js';
 import { todayISODate } from './utils/dates.js';
 import { endOfMonth } from './utils/recurrence.js';
 import { getAppState, onAppStateChange, getConnectivity, onConnectivityChange } from './core/app-state.js';
-import { initMascot, refreshMascotTexts, mascotReact } from './core/mascot.js';
+import { initMascot, refreshMascotTexts, mascotReact, setMascotPanelProvider } from './core/mascot.js';
+import { lediChatProvider } from './ai/lediChat.js';
 import { initSync, onRemoteChanges, getSyncStatus } from './sync/syncManager.js';
 
 import * as dashboardModule from './modules/dashboard/index.js';
@@ -213,6 +214,8 @@ async function bootstrapApp() {
 
   // Ledi: personagem animado no menu lateral; no primeiro acesso se apresenta e pede a escolha do visual.
   await initMascot();
+  // Com a chave do Gemini configurada, clicar em Ledi abre a conversa (js/ai/lediChat.js).
+  setMascotPanelProvider(lediChatProvider);
   remindSyncSignIn();
 }
 

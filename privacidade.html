@@ -77,7 +77,20 @@
           <div class="card">
             <h2><span class="settings-row__icon" data-icon="cloud" data-icon-size="18"></span> O que o app acessa na sua conta Google</h2>
             <p>O LEDGER pede apenas a permissão de <em>ver, editar, criar e excluir somente os arquivos do Google Drive que você usa com este app</em> (<code>drive.file</code>). Ele não consegue ver nenhum outro arquivo do seu Drive, nem seus e-mails, contatos ou fotos.</p>
+            <p>Só se você ativar a análise com Gemini, o app pede também a permissão de <em>ver e gerenciar os dados de configuração do próprio app no seu Google Drive</em> (<code>drive.appdata</code>): uma pasta oculta, que só o LEDGER enxerga, onde fica guardada a sua chave do Gemini.</p>
             <p>A autorização de acesso fica só na memória do navegador enquanto o app está aberto. Ela não é gravada nem enviada a ninguém.</p>
+          </div>
+
+          <div class="card">
+            <h2><span class="settings-row__icon" data-icon="sparkles" data-icon-size="18"></span> Conversa com Ledi pelo Gemini (opcional)</h2>
+            <p>Quem sincroniza com o Google pode conversar com a Ledi, com respostas do Gemini, a inteligência artificial do Google, usando uma chave gratuita criada pela própria pessoa no Google AI Studio. Na conversa, dá para contar um gasto ou uma receita e receber o lançamento pronto para conferir, ou pedir a análise do mês.</p>
+            <ul>
+              <li>A chave fica no seu Google Drive, na pasta oculta do app, e na memória do navegador enquanto o app está aberto. Ela não fica gravada no aparelho e nunca chega a nós.</li>
+              <li>Vai ao Google o que você escreve na conversa, os nomes das suas categorias e, só se você aceitar na hora, o resumo do mês que aparece na tela: totais, categorias, limites de gastos e a evolução dos últimos meses. As descrições dos lançamentos já registrados e os nomes de contas, cartões ou pessoas nunca são enviados.</li>
+              <li>A Ledi nunca salva lançamentos sozinha: ela abre o formulário preenchido e você confere e salva. A conversa fica só na memória do navegador e some ao fechar o app.</li>
+              <li>O envio vai direto do seu navegador ao Google e segue os <a href="https://ai.google.dev/gemini-api/terms" target="_blank" rel="noopener noreferrer">termos da API do Gemini</a>. No plano gratuito, o Google pode usar o que é enviado para melhorar os produtos dele.</li>
+              <li>Você pode remover a chave a qualquer momento em <strong>Configurações</strong>, ou cancelá-la no Google AI Studio.</li>
+            </ul>
           </div>
 
           <div class="card">
@@ -90,7 +103,7 @@
             <ul>
               <li>Não usamos análise de uso, rastreamento, anúncios nem telemetria.</li>
               <li>Não vendemos nem repassamos dados a terceiros.</li>
-              <li>Não guardamos senhas nem tokens de acesso.</li>
+              <li>Não guardamos senhas nem tokens de acesso. A chave do Gemini, se você configurar, fica só no seu próprio Google Drive.</li>
             </ul>
           </div>
 
