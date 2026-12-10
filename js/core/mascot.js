@@ -22,7 +22,7 @@ import { listTransactions } from '../services/transactionRepository.js';
 import { listBudgets, calculateBudgetProgress } from '../services/budgetRepository.js';
 import { listCategories } from '../services/categoryRepository.js';
 import { listInvoices } from '../services/invoiceRepository.js';
-import { computeFinancialHealth } from '../services/financialHealth.js';
+import { computeFinancialHealth, highExpenseInfo } from '../services/financialHealth.js';
 import { todayISODate, monthRange } from '../utils/dates.js';
 import { addMonths } from '../utils/recurrence.js';
 import { onDataChange } from './database.js';
@@ -40,7 +40,7 @@ const AFTER_RELOAD_KEY = 'ledger.mascot.afterReload';
 const IDLE_TIMEOUT_MS = 90_000;
 // gender null = ainda não escolhido: no primeiro acesso, Ledi se apresenta e a pessoa escolhe o visual.
 // hoverHints: ao passar o mouse/dedo por uma opção, Ledi diz o que ela faz.
-const DEFAULT_SETTINGS = Object.freeze({ enabled: true, gender: null, highValueCents: 100000, hoverHints: true });
+const DEFAULT_SETTINGS = Object.freeze({ enabled: true, gender: null, hoverHints: true });
 export const MASCOT_NAME = 'Ledi';
 
 const P = typeof window !== 'undefined' ? window.Personagem : null;
@@ -542,9 +542,12 @@ export async function mascotReact(event, payload = {}) {
       case 'expenseCreated': {
         const overBudget = await findOverBudgetCategory(payload.categoryId, payload.date);
         if (overBudget) play('overbudget', t('mascot.say.overBudget', { category: overBudget }), 'alert');
-        else if (payload.amountCents >= settings.highValueCents && settings.highValueCents > 0) {
-          play('panic', t('mascot.say.highValue', { amount: centsToDisplay(payload.amountCents, getLocale()) }), 'alert');
-        } else play('ok', t('mascot.say.expense'));
+        else {
+          // Alto em relação ao que a pessoa costuma gastar (calculado antes deste lançamento).
+          const big = highExpenseInfo(payload.amountCents, health || {});
+          if (big.high) play('panic', t('mascot.say.highValue', { amount: centsToDisplay(Math.abs(payload.amountCents), getLocale()), share: rate(big.share) }), 'alert');
+          else play('ok', t('mascot.say.expense'));
+        }
         break;
       }
       case 'incomeCreated':
@@ -788,17 +791,19 @@ async function computeAndApplyHealth() {
   const due = dueSummary(transactions, invoices);
   const rows = budgetRows(budgets, categories, monthTransactions);
 
+  const incomeCents = sum('income');
+  const avgMonthlyExpenseCents = averageMonthlyExpense(transactions, currentMonth);
   const result = computeFinancialHealth({
-    incomeCents: sum('income'),
+    incomeCents,
     expenseCents: sum('expense'),
     projectedBalanceCents: calculateConsolidatedBalanceCents(activeAccounts.map((account) => account.balanceCents)),
-    avgMonthlyExpenseCents: averageMonthlyExpense(transactions, currentMonth),
+    avgMonthlyExpenseCents,
     overdueCount: due.overdue,
     budgetsTotal: rows.length,
     budgetsNear: rows.filter((row) => row.progress.isNearLimit).length,
     budgetsOver: rows.filter((row) => row.progress.isOverLimit).length,
   });
-  health = { ...result, dueToday: due.dueToday, overdue: due.overdue };
+  health = { ...result, dueToday: due.dueToday, overdue: due.overdue, incomeCents, avgMonthlyExpenseCents };
 
   const levelKey = LEVEL_KEY_PREFIX + space.id;
   const storedLevel = readJSON(localStore(), levelKey, null);

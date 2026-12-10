@@ -532,3 +532,14 @@ da cópia `LEDGER-copia-antes-de-remover-sync-2026-12-10`, com cortes para ficar
   e-mail da conta que configurou a chave (`ledger.gemini.configuredFor`) — nunca a chave.
 - **Relatórios → Analisar com Gemini** abre a conversa já propondo o resumo do mês escolhido; com a
   Ledi desligada, abre a janela de análise de D32.
+
+## D34 — Despesa alta relativa ao orçamento de cada pessoa
+
+- **Pedido:** a reação da Ledi a uma despesa alta não deve depender de um valor fixo; deve ser
+  relativa às finanças de cada pessoa. O campo "Valor alto a partir de" saiu das Configurações.
+- **Regra** (`highExpenseInfo` em `services/financialHealth.js`): alta é a despesa a partir de 20%
+  da despesa média mensal dos últimos 3 meses (a mesma média da reserva). Sem histórico de
+  despesas, a referência são as receitas do mês; sem nenhuma das duas, nada é alto.
+- A média usada é a do último cálculo da saúde financeira, de antes do lançamento novo, para a
+  própria despesa não inflar a referência. A fala diz quanto ela representa ("é 35% do que você
+  costuma gastar num mês"). O valor antigo `highValueCents` salvo no aparelho é ignorado.

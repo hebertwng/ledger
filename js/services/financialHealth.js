@@ -137,3 +137,16 @@ export function computeFinancialHealth({
 
   return { level, score, savingsRate, factors, alerts, reasons: [...alerts, ...factors], tip };
 }
+
+// Despesa "alta" é relativa ao orçamento de cada pessoa, sem valor fixo em reais: a partir de 20%
+// do que ela costuma gastar num mês (média dos últimos 3 meses). Sem histórico de despesas, a
+// referência são as receitas do mês; sem nenhuma das duas, nada conta como alto.
+export const HIGH_EXPENSE_SHARE = 0.2;
+
+export function highExpenseInfo(amountCents, { avgMonthlyExpenseCents = 0, incomeCents = 0 } = {}) {
+  const reference = avgMonthlyExpenseCents > 0 ? avgMonthlyExpenseCents : incomeCents;
+  const amount = Math.abs(Number(amountCents) || 0);
+  if (!(reference > 0) || amount <= 0) return { high: false, share: null, thresholdCents: null };
+  const share = amount / reference;
+  return { high: share >= HIGH_EXPENSE_SHARE, share, thresholdCents: Math.round(reference * HIGH_EXPENSE_SHARE) };
+}

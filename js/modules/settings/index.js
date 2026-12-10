@@ -14,9 +14,7 @@ import {
   deleteMovements,
   deleteAllData,
 } from '../../services/dataManagementRepository.js';
-import { formatCentsForInput } from '../../utils/moneyInput.js';
 import { isSyncConfigured } from '../../sync/syncManager.js';
-import { parseCurrencyInputToCents } from '../../utils/currency.js';
 import {
   MASCOT_NAME,
   isMascotAvailable,
@@ -47,11 +45,6 @@ function mascotSectionHtml() {
               .join('')}
           </div>
         </div>
-        <div class="form-field">
-          <label for="mascot-high-value">${t('settings.mascot.highValue')}</label>
-          <div class="input-prefix"><span>${getLocale() === 'pt-BR' ? 'R$' : '$'}</span><input id="mascot-high-value" type="text" inputmode="numeric" data-money value="${formatCentsForInput(settings.highValueCents, getLocale())}" /></div>
-          <small class="form-hint">${t('settings.mascot.highValueHint')}</small>
-        </div>
         <p class="mascot-settings__rule">${t('settings.mascot.rule')}</p>
       </div>
     </div>
@@ -78,10 +71,6 @@ function bindMascotSection(container) {
   }
   container.querySelector('#mascot-hover-hints')?.addEventListener('change', (event) => {
     updateMascotSettings({ hoverHints: event.target.checked });
-  });
-  container.querySelector('#mascot-high-value').addEventListener('change', (event) => {
-    const cents = parseCurrencyInputToCents(event.target.value);
-    updateMascotSettings({ highValueCents: Math.max(0, cents) });
   });
 }
 

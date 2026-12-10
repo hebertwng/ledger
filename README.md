@@ -103,8 +103,8 @@ Configurações indica em qual etapa chega.
 - **Sempre atualizado**: toda gravação passa por `js/core/database.js`, que avisa quando os dados
   mudam (`onDataChange`); Ledi recalcula a cada mudança de saldo, previsto, lançamento, limite ou
   fatura — inclusive edições, exclusões e alterações de conta.
-- **Reações aos eventos**: despesa → aprovando; despesa a partir do *valor alto* (padrão R$ 1.000,
-  ajustável) → mãos na cabeça; despesa que estoura um limite de gastos → bolsos vazios; receita →
+- **Reações aos eventos**: despesa → aprovando; despesa alta (a partir de 20% do que a
+  pessoa costuma gastar num mês, sem valor fixo) → mãos na cabeça; despesa que estoura um limite de gastos → bolsos vazios; receita →
   dinheiro entrando; transferência para poupança/investimento → cofrinho; marcar pago / pagar fatura
   → comemora (todas as contas do mês pagas → festa maior); erro → coça a cabeça; lista vazia → dá de
   ombros; cópia de segurança → cofrinho.

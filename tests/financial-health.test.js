@@ -1,6 +1,6 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
-import { computeFinancialHealth, levelFromScore } from '../js/services/financialHealth.js';
+import { computeFinancialHealth, levelFromScore, highExpenseInfo } from '../js/services/financialHealth.js';
 
 const points = (health) => Object.fromEntries(health.factors.map((factor) => [factor.factor, factor.points]));
 
@@ -89,4 +89,20 @@ test('o nível segue só o previsto: saldo confirmado não entra no cálculo', (
 test('dica aponta o fator mais fraco, ou "excellent" com 80+', () => {
   assert.equal(computeFinancialHealth({ incomeCents: 100000, expenseCents: 70000, projectedBalanceCents: 10, avgMonthlyExpenseCents: 100000 }).tip, 'reserve');
   assert.equal(computeFinancialHealth({ incomeCents: 100000, expenseCents: 70000, projectedBalanceCents: 900000, avgMonthlyExpenseCents: 100000 }).tip, 'excellent');
+});
+
+test('despesa alta é relativa ao que a pessoa costuma gastar, sem valor fixo', () => {
+  // Gasta R$ 5.000 por mês: alto a partir de R$ 1.000.
+  assert.equal(highExpenseInfo(99_999, { avgMonthlyExpenseCents: 500_000 }).high, false);
+  const big = highExpenseInfo(-100_000, { avgMonthlyExpenseCents: 500_000 });
+  assert.equal(big.high, true);
+  assert.equal(big.share, 0.2);
+  assert.equal(big.thresholdCents, 100_000);
+  // Gasta R$ 1.000 por mês: R$ 300 já é alto; para quem gasta R$ 20.000, não.
+  assert.equal(highExpenseInfo(30_000, { avgMonthlyExpenseCents: 100_000 }).high, true);
+  assert.equal(highExpenseInfo(30_000, { avgMonthlyExpenseCents: 2_000_000 }).high, false);
+  // Sem histórico de despesas, a referência são as receitas do mês.
+  assert.equal(highExpenseInfo(80_000, { avgMonthlyExpenseCents: 0, incomeCents: 300_000 }).high, true);
+  // Sem referência nenhuma, nada é alto.
+  assert.deepEqual(highExpenseInfo(1_000_000, {}), { high: false, share: null, thresholdCents: null });
 });
