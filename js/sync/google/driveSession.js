@@ -189,14 +189,58 @@ export async function initDrive(config) {
     return;
   }
   activate(config);
+  // Baixa o login do Google já na abertura: o primeiro clique renova o acesso (renewOnGesture),
+  // e a janela só abre sem bloqueio se o script já estiver pronto nessa hora.
+  auth.preload().catch(() => {});
   const saved = await createLocalSyncStore(config.fileId).getSyncState();
   setStatus({ state: SYNC_STATES.ERROR, errorCode: 'auth', lastSyncAt: saved.lastSyncAt || null, pendingCount: await countPending() });
+}
+
+// Renovação automática do acesso ao Google. O token vale cerca de 1 hora e fica só na memória da
+// aba; o navegador só deixa pedir outro logo após um clique. Então, a cada clique (ou Enter) da
+// pessoa em qualquer lugar do app, se o token não existe (página recém-aberta) ou vence em menos
+// de RENEW_MARGIN_MS, pede um novo — com a autorização já dada, a janela do Google abre e fecha
+// sozinha. Se a janela for fechada ou bloqueada, espera RENEW_RETRY_MS antes de tentar de novo
+// sozinho (o botão Reconectar continua valendo a qualquer hora).
+const RENEW_MARGIN_MS = 5 * 60 * 1000;
+const RENEW_RETRY_MS = 3 * 60 * 1000;
+let lastRenewFailureAt = 0;
+
+export function shouldRenewOnGesture(now = Date.now()) {
+  return Boolean(
+    session &&
+      auth &&
+      readSyncConfig()?.provider === 'drive' &&
+      isOnline() &&
+      !auth.isRequesting() &&
+      auth.expiresWithin(RENEW_MARGIN_MS) &&
+      now - lastRenewFailureAt >= RENEW_RETRY_MS
+  );
+}
+
+/**
+ * Chamar SÓ de dentro de um clique/tecla da pessoa. Devolve null se não havia o que renovar,
+ * senão { reconnected } — true quando a sincronização estava parada esperando o login.
+ */
+export async function renewOnGesture() {
+  if (!shouldRenewOnGesture()) return null;
+  const wasPaused = !auth.hasToken();
+  try {
+    await auth.renew();
+    lastRenewFailureAt = 0;
+  } catch (error) {
+    lastRenewFailureAt = Date.now();
+    throw error;
+  }
+  if (wasPaused) syncNow({ force: true });
+  return { reconnected: wasPaused };
 }
 
 // Clique em "Reconectar": pede um token novo ao Google e sincroniza.
 export async function reconnectDrive(config) {
   ensureAuth(config.account?.email);
   await auth.signIn();
+  lastRenewFailureAt = 0;
   if (!engine) activate(config);
   return syncNow({ force: true });
 }

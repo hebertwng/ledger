@@ -261,7 +261,7 @@ nem para o IndexedDB.
 
 **Consequência:** o Google só abre a janela de login a partir de um clique. Por isso:
 
-- ao reabrir o app, a sincronização fica em "Reconectar" até a pessoa clicar. O app funciona
+- ao reabrir o app, a sincronização espera o primeiro clique da pessoa, que renova o acesso (D35). O app funciona
   normalmente enquanto isso, e as alterações ficam na fila;
 - nenhuma chamada automática pede token (verificação periódica, lista de compartilhamento). Sem
   token válido, elas param e esperam o clique, em vez de tentar abrir uma janela que o navegador
@@ -543,3 +543,21 @@ da cópia `LEDGER-copia-antes-de-remover-sync-2026-12-10`, com cortes para ficar
 - A média usada é a do último cálculo da saúde financeira, de antes do lançamento novo, para a
   própria despesa não inflar a referência. A fala diz quanto ela representa ("é 35% do que você
   costuma gastar num mês"). O valor antigo `highValueCents` salvo no aparelho é ignorado.
+
+## D35 — Renovação do acesso ao Google no próximo clique
+
+- **Problema:** com D17, a sincronização parava a cada recarga da página e depois de ~1 hora,
+  esperando a pessoa achar e clicar em **Reconectar**. Parecia que "o login expira muito rápido".
+- **Limites mantidos:** sem servidor e sem client secret não há token de longa duração (refresh
+  token); o token continua só na memória da aba; o navegador só deixa abrir a janela do Google
+  logo após um gesto da pessoa.
+- **Decisão:** a cada clique (ou Enter) em qualquer lugar do app, se não há token ou ele vence em
+  menos de 5 minutos, o app pede um novo (`renewOnGesture` em `driveSession.js`, ligado em
+  `app.js` na fase de captura). Com a autorização já dada, a janela do Google abre e fecha
+  sozinha; `include_granted_scopes` mantém as permissões extras (ex.: `drive.appdata`).
+- O script do Google é baixado já na abertura (`initDrive`), para a janela não ser bloqueada no
+  primeiro clique. Se a janela for fechada ou bloqueada, o app espera 3 minutos antes de tentar
+  sozinho de novo; **Reconectar** continua valendo a qualquer hora.
+- Ledi avisa quando reconecta ("Reconectei ao Google") e, se falhar, lembra do Reconectar.
+- Um pedido que precisa de permissão a mais no mesmo clique da renovação aproveita a janela
+  aberta e, se a permissão não veio, pede em seguida.

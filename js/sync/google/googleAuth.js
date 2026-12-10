@@ -2,8 +2,10 @@
 // recebe um token de acesso de curta duração (cerca de 1 hora) direto do Google.
 //
 // - Não há "client secret" nem servidor: é o fluxo indicado pelo Google para apps só de navegador.
-// - O token fica SÓ na memória desta aba. Nada é gravado no localStorage nem no IndexedDB; ao
-//   recarregar a página, o app pede um token novo (silenciosamente, se a pessoa já autorizou).
+// - O token fica SÓ na memória desta aba. Nada é gravado no localStorage nem no IndexedDB. O
+//   navegador só deixa pedir um token novo logo após um clique, então ao recarregar a página ou
+//   perto de vencer, o app renova no próximo clique da pessoa (driveSession.renewOnGesture): com a
+//   autorização já dada, a janela do Google abre e fecha sozinha.
 // - Escopo: drive.file (só os arquivos criados ou abertos pelo app). Opcional, pedido só quando a
 //   pessoa configura a análise com Gemini: drive.appdata (pasta oculta do app no Drive dela, onde
 //   fica a chave do Gemini — js/ai/geminiKeyStore.js).
@@ -50,7 +52,7 @@ export function createGoogleAuth({ clientId, loginHint = '' }) {
   async function ensureClient() {
     if (tokenClient) return tokenClient;
     if (!clientId) throw new SyncError('config', 'Falta o Client ID do Google.');
-    await loadScript(GIS_SRC);
+    if (!globalThis.google?.accounts?.oauth2) await loadScript(GIS_SRC);
     tokenClient = globalThis.google.accounts.oauth2.initTokenClient({
       client_id: clientId,
       scope: DRIVE_SCOPE,
@@ -63,7 +65,13 @@ export function createGoogleAuth({ clientId, loginHint = '' }) {
   // extraScopes: permissões a mais pedidas agora (autorização incremental: as já dadas continuam).
   async function requestToken(prompt, extraScopes = []) {
     const client = await ensureClient();
-    if (pending) return pending;
+    // Já há um pedido aberto (ex.: a renovação automática do mesmo clique): usa o mesmo. Se este
+    // pedia uma permissão a mais que o outro não trouxe, pede em seguida.
+    if (pending) {
+      const shared = await pending;
+      if (!extraScopes.length || extraScopes.every((scope) => token?.scopes?.includes(scope))) return shared;
+      return requestToken(prompt, extraScopes);
+    }
     pending = new Promise((resolve, reject) => {
       client.callback = (response) => {
         if (response.error) {
@@ -89,8 +97,9 @@ export function createGoogleAuth({ clientId, loginHint = '' }) {
         // Janela fechada pela pessoa ou bloqueada pelo navegador.
         reject(new SyncError(AUTH_ERROR_BY_TYPE[error?.type] || 'auth', error?.message || 'Login cancelado.'));
       };
+      // include_granted_scopes: o token novo mantém as permissões já dadas (ex.: drive.appdata).
       const scope = extraScopes.length ? [DRIVE_SCOPE, ...extraScopes].join(' ') : undefined;
-      client.requestAccessToken({ prompt, login_hint: hint || undefined, ...(scope ? { scope, include_granted_scopes: true } : {}) });
+      client.requestAccessToken({ prompt, login_hint: hint || undefined, include_granted_scopes: true, ...(scope ? { scope } : {}) });
     });
     try {
       return await pending;
@@ -117,6 +126,22 @@ export function createGoogleAuth({ clientId, loginHint = '' }) {
     async getToken() {
       if (token && token.expiresAt - EXPIRY_MARGIN_MS > Date.now()) return token.accessToken;
       return requestToken('');
+    },
+
+    // Renova o acesso (num clique). Com a autorização já dada, a janela do Google abre e fecha
+    // sozinha.
+    renew() {
+      return requestToken('');
+    },
+
+    // Sem token, ou ele vence dentro de marginMs: hora de renovar no próximo clique.
+    expiresWithin(marginMs) {
+      return !token || token.expiresAt - marginMs <= Date.now();
+    },
+
+    // Há um pedido ao Google em andamento (janela aberta).
+    isRequesting() {
+      return Boolean(pending);
     },
 
     // Há token que getToken devolve sem pedir outro ao Google (e, portanto, sem abrir janela).

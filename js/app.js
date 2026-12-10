@@ -14,7 +14,7 @@ import { endOfMonth } from './utils/recurrence.js';
 import { getAppState, onAppStateChange, getConnectivity, onConnectivityChange } from './core/app-state.js';
 import { initMascot, refreshMascotTexts, mascotReact, setMascotPanelProvider } from './core/mascot.js';
 import { lediChatProvider } from './ai/lediChat.js';
-import { initSync, onRemoteChanges, getSyncStatus } from './sync/syncManager.js';
+import { initSync, onRemoteChanges, getSyncStatus, renewOnGesture, shouldRenewOnGesture } from './sync/syncManager.js';
 
 import * as dashboardModule from './modules/dashboard/index.js';
 import * as accountsModule from './modules/accounts/index.js';
@@ -216,6 +216,7 @@ async function bootstrapApp() {
   await initMascot();
   // Com a chave do Gemini configurada, clicar em Ledi abre a conversa (js/ai/lediChat.js).
   setMascotPanelProvider(lediChatProvider);
+  setupGoogleRenewal();
   remindSyncSignIn();
 }
 
@@ -264,3 +265,23 @@ bootstrapApp().catch((error) => {
     main.innerHTML = `<section class="view"><h1>${t('app.title')}</h1><p class="error-banner">${error.message}</p></section>`;
   }
 });
+
+// O acesso ao Google vale cerca de 1 hora e fica só na memória da aba (D35). O navegador só deixa
+// pedir outro logo após um clique: então o primeiro clique (ou Enter) depois de abrir o app, ou
+// perto de vencer, renova — a janela do Google abre e fecha sozinha. Ledi conta quando reconecta.
+function setupGoogleRenewal() {
+  const onGesture = (event) => {
+    if (!event.isTrusted || !shouldRenewOnGesture()) return;
+    if (event.type === 'keydown' && (event.key !== 'Enter' || event.isComposing)) return;
+    renewOnGesture()
+      .then((result) => {
+        if (result?.reconnected) mascotReact('syncRenewed');
+      })
+      .catch((error) => {
+        if (error?.code === 'cancelled' || error?.code === 'popupBlocked' || error?.code === 'auth') mascotReact('syncNeedsSignIn');
+      });
+  };
+  // Fase de captura: o pedido sai no mesmo instante do clique, antes de qualquer outra ação.
+  document.addEventListener('click', onGesture, true);
+  document.addEventListener('keydown', onGesture, true);
+}

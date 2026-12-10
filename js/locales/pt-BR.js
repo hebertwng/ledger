@@ -922,6 +922,7 @@ export default {
   'mascot.say.syncInviteSent': 'Convite enviado para {{email}}! O Google vai avisar a pessoa por e-mail.',
   'mascot.say.syncShareRemoved': 'Acesso removido.',
   'mascot.say.syncDisconnected': 'Desconectado. Seus dados continuam aqui neste aparelho.',
+  'mascot.say.syncRenewed': 'Reconectei ao Google. Sincronização em dia!',
   'mascot.say.syncNeedsSignIn': 'Quer sincronizar? Em Sincronização, toque em "Entrar de novo".',
   'mascot.say.syncOffline': 'Sem internet agora. Guardo tudo e envio quando a conexão voltar.',
   'notice.syncConnected': 'Sincronização com o Google Drive ativada.',

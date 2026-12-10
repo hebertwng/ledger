@@ -35,6 +35,8 @@ export {
   readAppDataFile,
   writeAppDataFile,
   deleteAppDataFile,
+  renewOnGesture,
+  shouldRenewOnGesture,
 } from './google/driveSession.js';
 
 // Na abertura do app: volta a usar a conexão de antes, se houver.

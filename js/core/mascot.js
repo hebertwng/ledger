@@ -629,6 +629,10 @@ export async function mascotReact(event, payload = {}) {
         lastSyncReactionAt = Date.now();
         play('bye', t('mascot.say.syncDisconnected'));
         return;
+      case 'syncRenewed':
+        lastSyncReactionAt = Date.now();
+        play('wave', t('mascot.say.syncRenewed'), '', { ms: 3200 });
+        return;
       case 'syncNeedsSignIn':
         play('wave', t('mascot.say.syncNeedsSignIn'), '', { ms: 4200 });
         return;
