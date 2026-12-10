@@ -14,7 +14,7 @@ export function calculateAccountBalanceCents(account, transactions) {
   const activeTotal = transactions
     .filter((transaction) => transaction.accountId === account.id && !transaction.deletedAt && transaction.status !== 'cancelled')
     .reduce((sum, transaction) => sum + transaction.amountCents, 0);
-  return account.initialBalanceCents + activeTotal;
+  return (account.initialBalanceCents || 0) + activeTotal;
 }
 
 // Pura: saldo "confirmado" = o mesmo cálculo, mas considerando só lançamentos já pagos/
@@ -27,7 +27,7 @@ export function calculateConfirmedBalanceCents(account, transactions) {
         transaction.accountId === account.id && !transaction.deletedAt && SETTLED_STATUSES.has(transaction.status)
     )
     .reduce((sum, transaction) => sum + transaction.amountCents, 0);
-  return account.initialBalanceCents + settledTotal;
+  return (account.initialBalanceCents || 0) + settledTotal;
 }
 
 export function calculateConsolidatedBalanceCents(accountBalancesCents) {

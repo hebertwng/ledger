@@ -7,7 +7,7 @@ import { todayISODate } from '../../utils/dates.js';
 import { isRequired, isValidISODate } from '../../utils/validation.js';
 import { escapeHtml } from '../../utils/html.js';
 import { iconSvg } from '../../utils/icons.js';
-import { institutionIconHtml, institutionPickerHtml, openModal } from '../../utils/ui.js';
+import { institutionIconHtml, institutionPickerHtml, openModal, onSubmitOnce } from '../../utils/ui.js';
 
 let formState = null;
 
@@ -130,7 +130,7 @@ function renderForm(container, activeSpace) {
   modal.querySelector('#account-form-cancel').addEventListener('click', close);
   modal.querySelector('#account-name').focus();
 
-  modal.querySelector('#account-form').addEventListener('submit', async (event) => {
+  onSubmitOnce(modal.querySelector('#account-form'), async (event) => {
     event.preventDefault();
     const formData = new FormData(event.target);
     const errorElement = modal.querySelector('#account-form-error');

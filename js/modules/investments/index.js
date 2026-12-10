@@ -22,7 +22,7 @@ import { todayISODate, formatDateDisplay, formatReferenceMonth } from '../../uti
 import { isRequired, isValidISODate } from '../../utils/validation.js';
 import { escapeHtml } from '../../utils/html.js';
 import { iconSvg } from '../../utils/icons.js';
-import { institutionIconHtml, institutionPickerHtml, institutionLabel, openModal, colorFromText, confirmDialog } from '../../utils/ui.js';
+import { institutionIconHtml, institutionPickerHtml, institutionLabel, openModal, colorFromText, confirmDialog, onSubmitOnce } from '../../utils/ui.js';
 import { downloadCsv } from '../../utils/csv.js';
 import { mascotReact } from '../../core/mascot.js';
 
@@ -607,7 +607,7 @@ function renderInvestmentForm(context) {
 
   modal.querySelector('#investment-form-cancel').addEventListener('click', back);
   modal.querySelector('#investment-name').focus();
-  modal.querySelector('#investment-form').addEventListener('submit', async (event) => {
+  onSubmitOnce(modal.querySelector('#investment-form'), async (event) => {
     event.preventDefault();
     const formData = new FormData(event.target);
     const errorElement = modal.querySelector('#investment-form-error');
@@ -685,7 +685,7 @@ function renderEntryForm(context) {
 
   modal.querySelector('#entry-form-cancel').addEventListener('click', back);
   modal.querySelector('#entry-amount').focus();
-  modal.querySelector('#investment-entry-form').addEventListener('submit', async (event) => {
+  onSubmitOnce(modal.querySelector('#investment-entry-form'), async (event) => {
     event.preventDefault();
     const formData = new FormData(event.target);
     const errorElement = modal.querySelector('#entry-form-error');

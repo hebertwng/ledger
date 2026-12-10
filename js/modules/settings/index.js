@@ -2,11 +2,12 @@ import { t, getLocale } from '../../core/i18n.js';
 import { todayISODate } from '../../utils/dates.js';
 import { iconSvg } from '../../utils/icons.js';
 import { escapeHtml } from '../../utils/html.js';
-import { openModal } from '../../utils/ui.js';
+import { openModal, onSubmitOnce } from '../../utils/ui.js';
 import { getActiveSpace, updateOwnerName } from '../../core/bootstrap.js';
 import { getThemePreference, setThemePreference } from '../../core/theme.js';
 import {
   buildBackup,
+  getPreMigrationBackup,
   validateBackup,
   summarizeBackup,
   restoreBackup,
@@ -14,6 +15,7 @@ import {
   deleteAllData,
 } from '../../services/dataManagementRepository.js';
 import { formatCentsForInput } from '../../utils/moneyInput.js';
+import { isSyncConfigured } from '../../sync/syncManager.js';
 import { parseCurrencyInputToCents } from '../../utils/currency.js';
 import {
   MASCOT_NAME,
@@ -98,7 +100,8 @@ function profileSectionHtml(space) {
 
 function bindProfileSection(container) {
   const form = container.querySelector('#settings-profile-form');
-  form?.addEventListener('submit', async (event) => {
+  if (!form) return;
+  onSubmitOnce(form, async (event) => {
     event.preventDefault();
     const name = form.querySelector('#settings-owner-name').value.trim();
     await updateOwnerName(name);
@@ -143,6 +146,11 @@ function bindAppearanceSection(container) {
 
 export async function render(container) {
   const space = await getActiveSpace();
+  const preMigrationBackup = await getPreMigrationBackup().catch(() => null);
+  // Com a sincronização ativa, restaurar ou apagar aqui seria desfeito pela próxima mescla (o
+  // arquivo do grupo traria tudo de volta). Por isso ficam bloqueados até desconectar.
+  const syncLocked = isSyncConfigured();
+  const locked = syncLocked ? 'disabled' : '';
   container.innerHTML = `
     <section class="view">
       <div class="view__header"><h1>${t('modules.settings.title')}</h1></div>
@@ -154,16 +162,23 @@ export async function render(container) {
       ${mascotSectionHtml()}
 
       <p class="section-title">${iconSvg('folder', { size: 16 })} ${t('settings.data.title')}</p>
-      <p class="form-hint" style="margin-bottom:12px">${t('settings.data.localNote')}</p>
+      <p class="form-hint" style="margin-bottom:12px">${t(syncLocked ? 'settings.data.syncNote' : 'settings.data.localNote')}</p>
       <ul class="entity-list settings-list">
         ${actionRow('backup', 'arrowDown', t('settings.backup.title'), t('settings.backup.description'), `<button type="button" class="button" id="settings-backup">${iconSvg('arrowDown', { size: 16 })} ${t('settings.backup.button')}</button>`)}
-        ${actionRow('restore', 'arrowUp', t('settings.restore.title'), t('settings.restore.description'), `<label class="button" for="settings-restore-file">${iconSvg('arrowUp', { size: 16 })} ${t('settings.restore.button')}</label><input type="file" id="settings-restore-file" accept="application/json,.json" hidden />`)}
-        ${actionRow('movements', 'transactions', t('settings.deleteMovements.title'), t('settings.deleteMovements.description'), `<button type="button" class="button button--danger" id="settings-delete-movements">${iconSvg('trash', { size: 16 })} ${t('settings.deleteMovements.button')}</button>`, true)}
-        ${actionRow('all', 'trash', t('settings.deleteAll.title'), t('settings.deleteAll.description'), `<button type="button" class="button button--danger" id="settings-delete-all">${iconSvg('trash', { size: 16 })} ${t('settings.deleteAll.button')}</button>`, true)}
+        ${
+          preMigrationBackup
+            ? actionRow('pre-migration', 'arrowDown', t('settings.preMigrationBackup.title'), t('settings.preMigrationBackup.description'), `<button type="button" class="button" id="settings-pre-migration-backup">${iconSvg('arrowDown', { size: 16 })} ${t('settings.backup.button')}</button>`)
+            : ''
+        }
+        ${actionRow('restore', 'arrowUp', t('settings.restore.title'), t('settings.restore.description'), `<label class="button${syncLocked ? ' is-disabled' : ''}" for="settings-restore-file" ${syncLocked ? 'aria-disabled="true"' : ''}>${iconSvg('arrowUp', { size: 16 })} ${t('settings.restore.button')}</label><input type="file" id="settings-restore-file" accept="application/json,.json" hidden ${locked} />`)}
+        ${actionRow('movements', 'transactions', t('settings.deleteMovements.title'), t('settings.deleteMovements.description'), `<button type="button" class="button button--danger" id="settings-delete-movements" ${locked}>${iconSvg('trash', { size: 16 })} ${t('settings.deleteMovements.button')}</button>`, true)}
+        ${actionRow('all', 'trash', t('settings.deleteAll.title'), t('settings.deleteAll.description'), `<button type="button" class="button button--danger" id="settings-delete-all" ${locked}>${iconSvg('trash', { size: 16 })} ${t('settings.deleteAll.button')}</button>`, true)}
       </ul>
 
       <p class="section-title">${iconSvg('globe', { size: 16 })} ${t('settings.sync.title')}</p>
-      <p class="form-hint">${t('modules.settings.comingSoon')}</p>
+      <ul class="entity-list settings-list">
+        ${actionRow('sync', 'cloud', t('settings.sync.rowTitle'), t('settings.sync.rowDescription'), `<a class="button" href="#/sync">${iconSvg('cloud', { size: 16 })} ${t('settings.sync.open')}</a>`)}
+      </ul>
       <div id="settings-modal-slot"></div>
     </section>
   `;
@@ -172,6 +187,9 @@ export async function render(container) {
   bindAppearanceSection(container);
   bindMascotSection(container);
   container.querySelector('#settings-backup').addEventListener('click', downloadBackup);
+  container.querySelector('#settings-pre-migration-backup')?.addEventListener('click', () =>
+    downloadJson(preMigrationBackup, `ledger-copia-antes-da-atualizacao-${(preMigrationBackup.exportedAt || '').slice(0, 10)}.json`)
+  );
   container.querySelector('#settings-restore-file').addEventListener('change', (event) => {
     const file = event.target.files?.[0];
     event.target.value = '';
@@ -213,17 +231,20 @@ function actionRow(id, icon, title, description, action, danger = false) {
   `;
 }
 
-async function downloadBackup() {
-  const backup = await buildBackup();
-  const blob = new Blob([JSON.stringify(backup, null, 2)], { type: 'application/json' });
+function downloadJson(data, filename) {
+  const blob = new Blob([JSON.stringify(data, null, 2)], { type: 'application/json' });
   const url = URL.createObjectURL(blob);
   const link = document.createElement('a');
   link.href = url;
-  link.download = `ledger-copia-${todayISODate()}.json`;
+  link.download = filename;
   document.body.appendChild(link);
   link.click();
   link.remove();
   URL.revokeObjectURL(url);
+}
+
+async function downloadBackup() {
+  downloadJson(await buildBackup(), `ledger-copia-${todayISODate()}.json`);
   mascotReact('backupDone');
 }
 
@@ -328,6 +349,7 @@ async function startRestore(container, file) {
           <li><span>${t('nav.transactions')}</span><strong>${summary.transactions}</strong></li>
         </ul>
         <div class="form-note" style="margin:0"><p>${t('settings.restore.replaceWarning')}</p></div>
+        <button type="button" class="button" id="restore-backup-first">${iconSvg('arrowDown', { size: 16 })} ${t('settings.backupFirst')}</button>
         <p class="form-error" id="restore-error" hidden></p>
         <div class="form-actions">
           <button type="button" class="button" id="restore-cancel">${t('common.cancel')}</button>
@@ -336,6 +358,7 @@ async function startRestore(container, file) {
       </div>
     `,
   });
+  modal.querySelector('#restore-backup-first').addEventListener('click', downloadBackup);
   modal.querySelector('#restore-cancel').addEventListener('click', () => modal.querySelector('[data-modal-close]').click());
   const restoreButton = modal.querySelector('#restore-run');
   restoreButton.addEventListener('click', async () => {

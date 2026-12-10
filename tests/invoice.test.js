@@ -29,6 +29,12 @@ test('resolveInvoiceReferenceMonth: vira o ano corretamente', () => {
   assert.equal(resolveInvoiceReferenceMonth('2026-12-15', 10, 'closes_on_day'), '2027-01');
 });
 
+test('resolveInvoiceReferenceMonth: fechamento dia 31 em mês de 30 dias usa o dia 30 como fechamento', () => {
+  assert.equal(resolveInvoiceReferenceMonth('2026-04-30', 31, 'closes_before_day'), '2026-05');
+  assert.equal(resolveInvoiceReferenceMonth('2026-04-30', 31, 'closes_on_day'), '2026-04');
+  assert.equal(resolveInvoiceReferenceMonth('2026-02-28', 30, 'closes_before_day'), '2026-03');
+});
+
 test('computeClosingDate monta a data de fechamento do mês de referência', () => {
   assert.equal(computeClosingDate('2026-02', 28), '2026-02-28');
 });

@@ -1,6 +1,12 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
-import { currentWeekRange, currentMonthRange } from '../js/utils/dates.js';
+import { currentWeekRange, currentMonthRange, todayISODate } from '../js/utils/dates.js';
+
+test('todayISODate usa a data local, não a de UTC', () => {
+  // 9/12 às 22h no horário local: o dia continua sendo 9, em qualquer fuso.
+  assert.equal(todayISODate(new Date(2026, 11, 9, 22, 30)), '2026-12-09');
+  assert.equal(todayISODate(new Date(2026, 0, 1, 0, 5)), '2026-01-01');
+});
 
 test('currentWeekRange retorna de segunda a domingo contendo a data', () => {
   // 2026-01-14 é uma quarta-feira.

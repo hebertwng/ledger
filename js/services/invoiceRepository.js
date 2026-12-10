@@ -1,6 +1,6 @@
-import { getAllByIndex, putRecord, getRecord } from '../core/database.js';
+import { getAllByIndex, putRecord, getRecord, putRecordsAtomic } from '../core/database.js';
 import { getCurrentUser } from '../core/auth.js';
-import { createId } from '../utils/ids.js';
+import { createId, deterministicId } from '../utils/ids.js';
 import { nowISOTimestamp, todayISODate } from '../utils/dates.js';
 
 function daysInMonth(year, monthIndexZeroBased) {
@@ -17,7 +17,9 @@ function formatYearMonth(year, monthIndexZeroBased) {
 export function resolveInvoiceReferenceMonth(purchaseDate, closingDay, closingDayRule) {
   const [year, month, day] = purchaseDate.split('-').map(Number);
   const monthIndex = month - 1;
-  const belongsToCurrentClosing = closingDayRule === 'closes_on_day' ? day <= closingDay : day < closingDay;
+  // Mesmo ajuste de computeClosingDate: fechamento "dia 31" em abril fecha no dia 30.
+  const effectiveClosingDay = Math.min(closingDay, daysInMonth(year, monthIndex));
+  const belongsToCurrentClosing = closingDayRule === 'closes_on_day' ? day <= effectiveClosingDay : day < effectiveClosingDay;
   if (belongsToCurrentClosing) return formatYearMonth(year, monthIndex);
   const nextMonthIndex = monthIndex + 1;
   const nextYear = year + Math.floor(nextMonthIndex / 12);
@@ -76,7 +78,9 @@ export async function getOrCreateInvoice(spaceId, card, purchaseDate) {
   const user = getCurrentUser();
   const timestamp = nowISOTimestamp();
   const invoice = {
-    id: createId(),
+    // Id determinístico (cartão + mês): a mesma fatura criada em dois aparelhos é o mesmo registro.
+    id: deterministicId('invoice', card.id, referenceMonth),
+    generated: true,
     spaceId,
     creditCardId: card.id,
     referenceMonth,
@@ -114,7 +118,21 @@ export async function listInvoices(spaceId) {
     .sort((a, b) => (a.referenceMonth < b.referenceMonth ? 1 : -1));
 }
 
-export async function payInvoice(spaceId, invoiceId, { accountId, paymentDate }) {
+// Pagamentos em andamento: um segundo pedido para a mesma fatura antes de o primeiro terminar
+// passaria pela checagem de "já paga" e gravaria um segundo pagamento.
+const paymentsInFlight = new Set();
+
+export async function payInvoice(spaceId, invoiceId, options) {
+  if (paymentsInFlight.has(invoiceId)) throw new Error('O pagamento desta fatura já está em andamento.');
+  paymentsInFlight.add(invoiceId);
+  try {
+    return await payInvoiceNow(spaceId, invoiceId, options);
+  } finally {
+    paymentsInFlight.delete(invoiceId);
+  }
+}
+
+async function payInvoiceNow(spaceId, invoiceId, { accountId, paymentDate }) {
   const invoice = await getRecord('invoices', invoiceId);
   if (!invoice) throw new Error('Fatura não encontrada.');
   if (invoice.paidAt) throw new Error('Fatura já paga.');
@@ -132,7 +150,7 @@ export async function payInvoice(spaceId, invoiceId, { accountId, paymentDate })
     spaceId,
     kind: 'invoice_payment',
     description: '',
-    amountCents: -totalCents,
+    amountCents: totalCents === 0 ? 0 : -totalCents,
     date: paymentDate,
     categoryId: null,
     accountId,
@@ -149,19 +167,18 @@ export async function payInvoice(spaceId, invoiceId, { accountId, paymentDate })
     deletedAt: null,
     version: 1,
   };
-  await putRecord('transactions', paymentTransaction);
-
   // Marca as compras da fatura como "pagas": isso as protege automaticamente de edição/
   // exclusão em massa pelo mesmo mecanismo que já preserva lançamentos pagos/recebidos
   // (seção 11), sem precisar de uma trava separada — a "proteção especial" da seção 6 é essa
   // mesma confirmação, nunca um bloqueio silencioso.
   const purchases = transactions.filter(
-    (transaction) => transaction.invoiceId === invoiceId && !transaction.deletedAt && transaction.status !== 'paid' && transaction.status !== 'received'
+    // Compras canceladas ficam canceladas: marcá-las como pagas as faria voltar a contar como despesa.
+    (transaction) =>
+      transaction.invoiceId === invoiceId &&
+      !transaction.deletedAt &&
+      transaction.kind !== 'invoice_payment' &&
+      !['paid', 'received', 'cancelled'].includes(transaction.status)
   );
-  for (const purchase of purchases) {
-    await putRecord('transactions', { ...purchase, status: 'paid', updatedAt: timestamp, updatedBy: user.uid, version: purchase.version + 1 });
-  }
-
   const updatedInvoice = {
     ...invoice,
     paidAt: timestamp,
@@ -172,6 +189,11 @@ export async function payInvoice(spaceId, invoiceId, { accountId, paymentDate })
     updatedBy: user.uid,
     version: invoice.version + 1,
   };
-  await putRecord('invoices', updatedInvoice);
+  // Pagamento, compras e fatura numa só transação: nunca fica a conta debitada com a fatura em aberto.
+  await putRecordsAtomic([
+    ['transactions', paymentTransaction],
+    ...purchases.map((purchase) => ['transactions', { ...purchase, status: 'paid', updatedAt: timestamp, updatedBy: user.uid, version: purchase.version + 1 }]),
+    ['invoices', updatedInvoice],
+  ]);
   return updatedInvoice;
 }

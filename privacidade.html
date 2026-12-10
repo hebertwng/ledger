@@ -1,0 +1,125 @@
+<!doctype html>
+<html lang="pt-BR">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>Política de Privacidade — LEDGER</title>
+  <link rel="icon" type="image/svg+xml" href="assets/icons/ledger.svg" />
+  <link rel="apple-touch-icon" href="assets/icons/ledger.svg" />
+  <meta name="theme-color" content="#111833" />
+  <link rel="preconnect" href="https://fonts.googleapis.com" />
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
+  <link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Manrope:wght@400;500;600;700;800&display=swap" />
+  <link rel="stylesheet" href="css/main.css" />
+  <link rel="stylesheet" href="css/layout.css" />
+  <link rel="stylesheet" href="css/components.css" />
+  <link rel="stylesheet" href="css/brand.css" />
+  <link rel="stylesheet" href="css/responsive.css" />
+  <script>
+    // Mesmo tema (claro/escuro) e menu recolhido do app, aplicados antes da primeira pintura.
+    try {
+      var savedTheme = localStorage.getItem('ledger.theme');
+      document.documentElement.setAttribute('data-theme', savedTheme === 'dark' || savedTheme === 'light' ? savedTheme : (matchMedia('(prefers-color-scheme: dark)').matches ? 'dark' : 'light'));
+      if (localStorage.getItem('ledger.sidebarCollapsed') === '1') document.documentElement.classList.add('sidebar-collapsed');
+    } catch (error) {}
+  </script>
+</head>
+<body>
+  <div class="app-shell">
+    <aside id="app-nav" class="sidebar">
+      <div class="sidebar__brand">
+        <a href="./#/dashboard" class="sidebar__logo">
+          <img src="assets/icons/ledger.svg" alt="" width="30" height="30" />
+          <span>LEDGER</span>
+        </a>
+        <button type="button" class="icon-button icon-button--outline sidebar__collapse" id="sidebar-collapse" title="Recolher menu" data-icon="sidebar" data-icon-size="18"></button>
+      </div>
+      <nav class="sidebar__body">
+        <ul class="sidebar__section">
+          <li><a href="./#/dashboard" title="Visão geral"><span class="sidebar__icon" data-icon="overview"></span><span class="sidebar__label">Visão geral</span></a></li>
+          <li><a href="./#/transactions" title="Lançamentos"><span class="sidebar__icon" data-icon="transactions"></span><span class="sidebar__label">Lançamentos</span></a></li>
+          <li><a href="./#/reports" title="Relatórios"><span class="sidebar__icon" data-icon="reports"></span><span class="sidebar__label">Relatórios</span></a></li>
+          <li><a href="./#/budgets" title="Limite de gastos"><span class="sidebar__icon" data-icon="budgets"></span><span class="sidebar__label">Limite de gastos</span></a></li>
+          <li><a href="./#/investments" title="Investimentos"><span class="sidebar__icon" data-icon="trendingUp"></span><span class="sidebar__label">Investimentos</span></a></li>
+          <li><a href="./#/transfers" title="Transferências"><span class="sidebar__icon" data-icon="transfers"></span><span class="sidebar__label">Transferências</span></a></li>
+          <li><a href="./#/invoices" title="Faturas"><span class="sidebar__icon" data-icon="invoices"></span><span class="sidebar__label">Faturas</span></a></li>
+        </ul>
+        <ul class="sidebar__section">
+          <li><a href="./#/accounts" title="Contas"><span class="sidebar__icon" data-icon="accounts"></span><span class="sidebar__label">Contas</span></a></li>
+          <li><a href="./#/credit-cards" title="Cartões"><span class="sidebar__icon" data-icon="creditCards"></span><span class="sidebar__label">Cartões</span></a></li>
+          <li><a href="./#/categories" title="Categorias"><span class="sidebar__icon" data-icon="categories"></span><span class="sidebar__label">Categorias</span></a></li>
+          <li><a href="./#/sync" title="Sincronização"><span class="sidebar__icon" data-icon="cloud"></span><span class="sidebar__label">Sincronização</span></a></li>
+          <li><a href="./#/settings" title="Configurações"><span class="sidebar__icon" data-icon="settings"></span><span class="sidebar__label">Configurações</span></a></li>
+        </ul>
+      </nav>
+    </aside>
+
+    <main id="app-main" class="app-main">
+      <section class="view">
+        <div class="view__header">
+          <div>
+            <h1>Política de Privacidade</h1>
+            <p class="policy__updated">Última atualização: 10 de dezembro de 2026</p>
+          </div>
+        </div>
+
+        <div class="policy">
+          <div class="card">
+            <p>O LEDGER é um aplicativo de controle financeiro que funciona inteiramente no seu navegador. Ele não tem servidor próprio: quem desenvolve o app não recebe, não guarda e não consegue ver os seus dados.</p>
+          </div>
+
+          <div class="card">
+            <h2><span class="settings-row__icon" data-icon="phone" data-icon-size="18"></span> Onde ficam os seus dados</h2>
+            <p>Por padrão, tudo o que você cadastra (contas, lançamentos, categorias, cartões, limites e investimentos) fica guardado só no armazenamento do navegador do seu aparelho.</p>
+            <p>Se você escolher entrar com a sua conta Google, os dados também são gravados num arquivo no <strong>seu próprio Google Drive</strong>, criado pelo app. O envio vai direto do seu navegador para o Google, sem passar por nenhum outro servidor.</p>
+          </div>
+
+          <div class="card">
+            <h2><span class="settings-row__icon" data-icon="cloud" data-icon-size="18"></span> O que o app acessa na sua conta Google</h2>
+            <p>O LEDGER pede apenas a permissão de <em>ver, editar, criar e excluir somente os arquivos do Google Drive que você usa com este app</em> (<code>drive.file</code>). Ele não consegue ver nenhum outro arquivo do seu Drive, nem seus e-mails, contatos ou fotos.</p>
+            <p>A autorização de acesso fica só na memória do navegador enquanto o app está aberto. Ela não é gravada nem enviada a ninguém.</p>
+          </div>
+
+          <div class="card">
+            <h2><span class="settings-row__icon" data-icon="users" data-icon-size="18"></span> Compartilhamento</h2>
+            <p>Os dados só são compartilhados se você mesmo convidar alguém (por exemplo, alguém da família). Nesse caso, a pessoa convidada vê os dados do arquivo compartilhado, além do seu nome e e-mail. Você pode remover o acesso a qualquer momento, no próprio app ou no Google Drive.</p>
+          </div>
+
+          <div class="card">
+            <h2><span class="settings-row__icon" data-icon="eye" data-icon-size="18"></span> O que não fazemos</h2>
+            <ul>
+              <li>Não usamos análise de uso, rastreamento, anúncios nem telemetria.</li>
+              <li>Não vendemos nem repassamos dados a terceiros.</li>
+              <li>Não guardamos senhas nem tokens de acesso.</li>
+            </ul>
+          </div>
+
+          <div class="card">
+            <h2><span class="settings-row__icon" data-icon="settings" data-icon-size="18"></span> Como apagar seus dados</h2>
+            <p>No app, em <strong>Configurações</strong>, você pode baixar uma cópia ou apagar todos os dados deste navegador. O arquivo no Google Drive pode ser apagado direto no seu Drive. Para retirar a permissão do LEDGER na sua conta Google, acesse <a href="https://myaccount.google.com/permissions" target="_blank" rel="noopener noreferrer">myaccount.google.com/permissions</a>.</p>
+          </div>
+
+          <div class="card">
+            <h2><span class="settings-row__icon" data-icon="globe" data-icon-size="18"></span> Uso de dados do Google</h2>
+            <p>O uso e a transferência de informações recebidas das APIs do Google seguem a <a href="https://developers.google.com/terms/api-services-user-data-policy" target="_blank" rel="noopener noreferrer">Política de dados do usuário dos serviços de API do Google</a>, incluindo os requisitos de uso limitado.</p>
+          </div>
+
+          <div class="policy__back">
+            <a class="button button--primary" href="./#/dashboard">Voltar ao LEDGER</a>
+          </div>
+        </div>
+      </section>
+    </main>
+  </div>
+  <script type="module">
+    import { hydrateIcons } from './js/utils/icons.js';
+    hydrateIcons();
+    document.getElementById('sidebar-collapse')?.addEventListener('click', () => {
+      const collapsed = document.documentElement.classList.toggle('sidebar-collapsed');
+      try {
+        localStorage.setItem('ledger.sidebarCollapsed', collapsed ? '1' : '0');
+      } catch {}
+    });
+  </script>
+</body>
+</html>

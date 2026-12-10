@@ -1,4 +1,5 @@
-import { openDatabase, getAllByIndex } from './core/database.js';
+import { getAllByIndex } from './core/database.js';
+import { initPersistence } from './storage/persistence.js';
 import { ensureDefaultSpace, getActiveSpace, applyDefaultCategoryIcons, spaceDisplayName } from './core/bootstrap.js';
 import { registerRoute, initRouter } from './core/router.js';
 import { t, getLocale, setLocale, onLocaleChange, SUPPORTED_LOCALES } from './core/i18n.js';
@@ -12,6 +13,7 @@ import { todayISODate } from './utils/dates.js';
 import { endOfMonth } from './utils/recurrence.js';
 import { getAppState, onAppStateChange, getConnectivity, onConnectivityChange } from './core/app-state.js';
 import { initMascot, refreshMascotTexts } from './core/mascot.js';
+import { initSync, onRemoteChanges } from './sync/syncManager.js';
 
 import * as dashboardModule from './modules/dashboard/index.js';
 import * as accountsModule from './modules/accounts/index.js';
@@ -23,6 +25,8 @@ import * as budgetsModule from './modules/budgets/index.js';
 import * as transfersModule from './modules/transfers/index.js';
 import * as reportsModule from './modules/reports/index.js';
 import * as settingsModule from './modules/settings/index.js';
+import * as syncModule from './modules/sync/index.js';
+import * as privacyModule from './modules/privacy/index.js';
 import * as investmentsModule from './modules/investments/index.js';
 
 const LOCALE_OPTION_LABEL_KEYS = { 'pt-BR': 'language.ptBR', 'en-US': 'language.enUS' };
@@ -117,7 +121,13 @@ async function applyDefaultCategoryIconsOnce(spaceId) {
   } catch {
     // Sem localStorage: aplica de novo (só afeta categorias padrão ainda sem ícone).
   }
-  await applyDefaultCategoryIcons(spaceId);
+  try {
+    await applyDefaultCategoryIcons(spaceId);
+  } catch (error) {
+    // Papel "leitor" num grupo: não pode alterar categorias — quem é editor aplica os ícones.
+    if (error?.code === 'readOnly') return;
+    throw error;
+  }
   try {
     window.localStorage.setItem(key, '1');
   } catch {
@@ -129,8 +139,35 @@ function refreshCurrentRoute() {
   window.dispatchEvent(new HashChangeEvent('hashchange'));
 }
 
+// Chegaram registros de outro aparelho: gera as parcelas do mês do espaço (que pode ter mudado
+// ao entrar num arquivo do grupo) e redesenha a tela. Se a pessoa estiver no meio de um
+// formulário ou janela, espera ela terminar — redesenhar agora apagaria o que está digitando.
+let remoteRefreshTimer = null;
+function isUserEditing() {
+  if (document.querySelector('[data-modal-overlay], .modal-overlay--confirm')) return true;
+  const active = document.activeElement;
+  return Boolean(active && active.closest('#app-main') && active.matches('input, textarea, select, [contenteditable="true"]'));
+}
+
+async function refreshAfterRemoteChanges() {
+  clearTimeout(remoteRefreshTimer);
+  if (isUserEditing()) {
+    remoteRefreshTimer = setTimeout(() => refreshAfterRemoteChanges().catch((error) => console.warn(error)), 2000);
+    return;
+  }
+  const space = await getActiveSpace();
+  if (space) {
+    await applyDefaultCategoryIconsOnce(space.id);
+    await ensureOccurrencesThrough(space.id, endOfMonth(todayISODate()));
+  }
+  refreshCurrentRoute();
+}
+
 async function bootstrapApp() {
-  await openDatabase();
+  // Abre o armazenamento local (sempre ativo).
+  await initPersistence();
+  // Provedor remoto escolhido antes (se houver): volta a usá-lo, aguardando o clique em Reconectar.
+  await initSync();
   await ensureDefaultSpace();
 
   // Parcelas e recorrências são geradas sob demanda: ao abrir o app, garante só as do mês atual.
@@ -149,6 +186,11 @@ async function bootstrapApp() {
   registerRoute('/reports', reportsModule.render);
   registerRoute('/settings', settingsModule.render);
   registerRoute('/investments', investmentsModule.render);
+  registerRoute('/sync', syncModule.render);
+  registerRoute('/privacy', privacyModule.render);
+  onRemoteChanges(() => {
+    refreshAfterRemoteChanges().catch((error) => console.warn(error));
+  });
 
   initRouter({
     outlet: document.getElementById('app-main'),

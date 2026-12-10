@@ -120,6 +120,25 @@ export function institutionPickerHtml(name, selected, noneLabel) {
   `;
 }
 
+// Envio de formulário protegido contra duplo clique / Enter repetido: enquanto o handler (async)
+// não termina, novos envios são ignorados e os botões de envio ficam desabilitados. Se o
+// formulário continuar na tela (ex.: erro de validação), os botões voltam a ficar ativos.
+export function onSubmitOnce(form, handler) {
+  form.addEventListener('submit', async (event) => {
+    event.preventDefault();
+    if (form.dataset.submitting === 'true') return;
+    form.dataset.submitting = 'true';
+    const buttons = [...form.elements].filter((element) => element.type === 'submit' && !element.disabled);
+    for (const button of buttons) button.disabled = true;
+    try {
+      await handler(event);
+    } finally {
+      delete form.dataset.submitting;
+      for (const button of buttons) button.disabled = false;
+    }
+  });
+}
+
 // Modal padrão: sobreposição + caixa com título e botão de fechar. Devolve o elemento da caixa.
 // Fecha com o X, clicando fora ou com Esc (chama onClose).
 export function openModal(slot, { title, body, size = 'md', onClose }) {
@@ -176,7 +195,8 @@ export function openModal(slot, { title, body, size = 'md', onClose }) {
  * Confirmação no padrão das janelas do app (substitui o window.confirm, que alguns navegadores —
  * como o navegador embutido do app — bloqueiam e respondem "cancelar" sozinhos).
  * Abre por cima de qualquer janela aberta. Devolve uma Promise<boolean>: true ao confirmar;
- * false ao cancelar, fechar, clicar fora ou apertar Esc. Enter confirma.
+ * false ao cancelar, fechar, clicar fora ou apertar Esc. Enter aciona o botão em foco
+ * (em ações destrutivas o foco começa em "Cancelar").
  *
  *   if (!(await confirmDialog(t('x.deleteConfirm')))) return;
  */
@@ -230,17 +250,25 @@ export function confirmDialog(message, { title, confirmLabel, cancelLabel, dange
         event.stopPropagation();
         finish(false);
       } else if (event.key === 'Enter') {
+        // Enter aciona o botão em foco: com o foco em "Cancelar", Enter cancela (antes excluía).
         event.preventDefault();
         event.stopPropagation();
-        finish(true);
+        finish(document.activeElement !== cancelButton);
+      } else if (event.key === 'Tab') {
+        // Mantém o foco entre os dois botões enquanto a confirmação está aberta.
+        event.preventDefault();
+        (document.activeElement === cancelButton ? okButton : cancelButton).focus();
       }
     };
+    const cancelButton = host.querySelector('[data-confirm-cancel]');
+    const okButton = host.querySelector('[data-confirm-ok]');
     document.addEventListener('keydown', onKey, true);
     overlay.addEventListener('mousedown', (event) => {
       if (event.target === overlay) finish(false);
     });
-    host.querySelector('[data-confirm-cancel]').addEventListener('click', () => finish(false));
-    host.querySelector('[data-confirm-ok]').addEventListener('click', () => finish(true));
-    host.querySelector('[data-confirm-ok]').focus();
+    cancelButton.addEventListener('click', () => finish(false));
+    okButton.addEventListener('click', () => finish(true));
+    // Em ações destrutivas o foco começa em "Cancelar": um Enter distraído não apaga nada.
+    (danger ? cancelButton : okButton).focus();
   });
 }

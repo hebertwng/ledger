@@ -1,0 +1,132 @@
+// Login com Google pelo Google Identity Services (GIS), no modo "token client": o navegador
+// recebe um token de acesso de curta duração (cerca de 1 hora) direto do Google.
+//
+// - Não há "client secret" nem servidor: é o fluxo indicado pelo Google para apps só de navegador.
+// - O token fica SÓ na memória desta aba. Nada é gravado no localStorage nem no IndexedDB; ao
+//   recarregar a página, o app pede um token novo (silenciosamente, se a pessoa já autorizou).
+// - Escopo: drive.file (só os arquivos criados ou abertos pelo app).
+import { SyncError } from '../syncEngine.js';
+
+export const DRIVE_SCOPE = 'https://www.googleapis.com/auth/drive.file';
+const GIS_SRC = 'https://accounts.google.com/gsi/client';
+const EXPIRY_MARGIN_MS = 60 * 1000;
+
+const scriptPromises = new Map();
+
+// Erros da janela do Google (Google Identity Services) → códigos que a tela sabe explicar.
+const AUTH_ERROR_BY_TYPE = Object.freeze({ popup_closed: 'cancelled', popup_failed_to_open: 'popupBlocked' });
+
+// Carrega um script do Google uma única vez.
+export function loadScript(src) {
+  if (scriptPromises.has(src)) return scriptPromises.get(src);
+  const promise = new Promise((resolve, reject) => {
+    const script = document.createElement('script');
+    script.src = src;
+    script.async = true;
+    script.onload = () => resolve();
+    script.onerror = () => {
+      scriptPromises.delete(src);
+      reject(new SyncError('network', 'Não foi possível carregar o login do Google. Verifique a conexão.', { retryable: true }));
+    };
+    document.head.appendChild(script);
+  });
+  scriptPromises.set(src, promise);
+  return promise;
+}
+
+/**
+ * @param {{ clientId: string, loginHint?: string }} options
+ *   loginHint: e-mail da conta usada da última vez, para o Google não perguntar de novo qual conta.
+ */
+export function createGoogleAuth({ clientId, loginHint = '' }) {
+  let tokenClient = null;
+  let token = null; // { accessToken, expiresAt }
+  let pending = null;
+  let hint = loginHint;
+
+  async function ensureClient() {
+    if (tokenClient) return tokenClient;
+    if (!clientId) throw new SyncError('config', 'Falta o Client ID do Google.');
+    await loadScript(GIS_SRC);
+    tokenClient = globalThis.google.accounts.oauth2.initTokenClient({
+      client_id: clientId,
+      scope: DRIVE_SCOPE,
+      callback: () => {}, // substituído a cada pedido
+    });
+    return tokenClient;
+  }
+
+  // prompt '' = silencioso se a pessoa já autorizou; 'consent' = sempre mostra a janela do Google.
+  async function requestToken(prompt) {
+    const client = await ensureClient();
+    if (pending) return pending;
+    pending = new Promise((resolve, reject) => {
+      client.callback = (response) => {
+        if (response.error) {
+          reject(new SyncError('auth', response.error_description || response.error));
+          return;
+        }
+        if (!globalThis.google.accounts.oauth2.hasGrantedAllScopes(response, DRIVE_SCOPE)) {
+          reject(new SyncError('auth', 'Sem a permissão de acesso aos arquivos do app no Drive.'));
+          return;
+        }
+        token = { accessToken: response.access_token, expiresAt: Date.now() + Number(response.expires_in || 3600) * 1000 };
+        resolve(token.accessToken);
+      };
+      client.error_callback = (error) => {
+        // Janela fechada pela pessoa ou bloqueada pelo navegador.
+        reject(new SyncError(AUTH_ERROR_BY_TYPE[error?.type] || 'auth', error?.message || 'Login cancelado.'));
+      };
+      client.requestAccessToken({ prompt, login_hint: hint || undefined });
+    });
+    try {
+      return await pending;
+    } finally {
+      pending = null;
+    }
+  }
+
+  return {
+    // Carrega o login do Google antes do clique. O navegador só deixa abrir a janela do Google
+    // logo após um clique; se o script ainda estivesse sendo baixado nessa hora, a janela poderia
+    // ser bloqueada.
+    preload() {
+      return ensureClient();
+    },
+
+    // Login interativo (precisa ser chamado num clique, senão o navegador bloqueia a janela).
+    signIn() {
+      return requestToken(hint ? '' : 'consent');
+    },
+
+    // Token válido para as chamadas à API. Renova sem janela quando possível; se o Google exigir
+    // interação, falha com 'auth' e a tela pede para conectar de novo.
+    async getToken() {
+      if (token && token.expiresAt - EXPIRY_MARGIN_MS > Date.now()) return token.accessToken;
+      return requestToken('');
+    },
+
+    // Há token que getToken devolve sem pedir outro ao Google (e, portanto, sem abrir janela).
+    hasToken() {
+      return Boolean(token && token.expiresAt - EXPIRY_MARGIN_MS > Date.now());
+    },
+
+    setLoginHint(email) {
+      hint = email || '';
+    },
+
+    // Esquece o token nesta aba e revoga o acesso concedido ao app.
+    async signOut({ revoke = true } = {}) {
+      const current = token?.accessToken;
+      token = null;
+      if (revoke && current && globalThis.google?.accounts?.oauth2) {
+        await new Promise((resolve) => globalThis.google.accounts.oauth2.revoke(current, () => resolve()));
+      }
+    },
+
+    // Uma chamada à API voltou 401: o token não vale mais.
+    invalidate() {
+      token = null;
+    },
+  };
+}

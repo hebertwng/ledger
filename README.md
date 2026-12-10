@@ -1,7 +1,7 @@
 # LEDGER
 
 Sistema web de controle financeiro pessoal, familiar e empresarial — local-first (funciona
-inteiramente offline em IndexedDB), com sincronização opcional via Firebase/Firestore, pensado
+inteiramente offline em IndexedDB), pensado
 para publicação estática (GitHub Pages).
 
 ## Status atual
@@ -25,7 +25,7 @@ partir das compras, drill-down das compras de cada fatura) e **pagamento de fatu
 única liquidação — nunca uma despesa duplicada — e marca as compras da fatura como pagas, o que as
 protege automaticamente de edição/exclusão sem confirmação explícita). **Cartões** agora mostram
 limite utilizado/disponível, recalculados a partir das faturas em aberto. A aplicação roda em modo
-`local`, sem exigir Firebase ou login.
+`local`, sem login.
 
 Etapa 6: **Dashboard** completo — indicadores reais (saldo total, receitas/despesas/resultado do
 período, limite utilizado/disponível somado de todos os cartões, faturas pendentes, próximos
@@ -262,13 +262,25 @@ pelo seletor no rodapé do menu lateral; a preferência fica salva no `localStor
 padrão são semeadas traduzidas no idioma vigente no momento da criação do espaço e, depois disso,
 são texto comum editável pelo usuário (não são retraduzidas ao trocar o idioma da interface).
 
-## Configuração do Firebase (opcional)
+## Sincronização entre dispositivos (Google Drive)
 
-Ainda não implementado — chega na Etapa 8. Até lá, o sistema funciona inteiramente local, o que é
-uma condição normal de funcionamento, não um estado incompleto. Quando implementado, a configuração
-ficará disponível na tela de Configurações, com migração dos dados locais sob confirmação explícita
-(nunca sobrescrevendo dados remotos automaticamente).
+Em **Sincronização**, a pessoa clica em **Entrar com Google** e pronto: os dados passam a ser
+guardados num arquivo (`controle-financeiro.json`) no **Google Drive dela**, e ficam iguais em
+todos os aparelhos em que ela entrar com a mesma conta. Ninguém precisa configurar nada no Google
+Cloud: o cadastro do app foi feito uma vez por quem publica (D30 em
+[`docs/decisoes-tecnicas.md`](docs/decisoes-tecnicas.md)).
 
+- **Família:** o dono do arquivo convida pelo e-mail da conta Google (pode editar ou só ver). A
+  pessoa convidada entra com a conta dela e escolhe "Abrir arquivo compartilhado comigo".
+- **Privacidade:** os dados vão direto do navegador para o Drive da pessoa, sem servidor do
+  LEDGER. O app só pede a permissão `drive.file` (vê apenas os arquivos que ele criou ou que a
+  pessoa abriu com ele). O acesso ao Google fica só na memória da aba e nunca é gravado. Política
+  de privacidade: [`privacidade.html`](privacidade.html).
+- **Offline:** o app continua local-first. Tudo é gravado primeiro no IndexedDB; as alterações
+  ficam numa fila (`outbox`) e vão para o Drive quando houver conexão.
+
+Sem entrar com o Google, os dados ficam só no navegador; dá para levá-los a outro aparelho com
+**Configurações → Baixar cópia** e **Restaurar cópia**.
 ## Roteiro de implementação
 
 1. ✅ Etapa 1 — Diagnóstico e arquitetura
@@ -278,7 +290,7 @@ ficará disponível na tela de Configurações, com migração dos dados locais 
 5. ✅ Etapa 5 — Cartões e faturas: fechamento, pagamento, limite utilizado/disponível
 6. ✅ Etapa 6 — Dashboard e relatórios (gráficos, exportação CSV/impressão)
 7. ⬜ Etapa 7 — Compartilhamento e permissões (papéis)
-8. ⬜ Etapa 8 — Integração Firebase opcional (sincronização, migração)
+8. ✅ Etapa 8 — Sincronização entre aparelhos pelo Google Drive (um clique)
 9. ⬜ Etapa 9 — PWA e publicação no GitHub Pages
 
 ## Estrutura do projeto
@@ -290,7 +302,11 @@ css/            estilos (main: cores/tema, layout: casca e menu, components, rep
                 responsive, motion: animações)
 js/
   app.js        ponto de entrada
-  core/         database (IndexedDB), router, i18n, theme, app-state, auth, permissions, sync, bootstrap
+  core/         database (fachada de acesso a dados), router, i18n, theme, app-state, auth, permissions, bootstrap
+  storage/      persistência: schema (coleções), persistence (contrato do adaptador), localAdapter (IndexedDB),
+                recordModel (campos de controle de versão), migrations (atualização do esquema com cópia automática)
+  sync/         sincronização com o Google Drive: syncEngine (ciclo), merge (registro a registro), syncDocument
+                (formato do arquivo), syncManager (fachada), google/ (login, Drive API, Picker, credenciais públicas)
   locales/      dicionários pt-BR e en-US
   modules/      uma pasta por tela (dashboard, accounts, transactions, budgets, ...)
   services/     repositórios (accounts, categories, creditCards, transfers, transactions, invoices, analytics, budgets, dataManagement) — regras de negócio

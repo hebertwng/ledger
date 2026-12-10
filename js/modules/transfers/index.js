@@ -9,7 +9,7 @@ import { todayISODate, formatDateDisplay } from '../../utils/dates.js';
 import { isValidISODate } from '../../utils/validation.js';
 import { escapeHtml } from '../../utils/html.js';
 import { mascotReact } from '../../core/mascot.js';
-import { confirmDialog } from '../../utils/ui.js';
+import { confirmDialog, onSubmitOnce } from '../../utils/ui.js';
 
 let formState = null;
 
@@ -146,7 +146,7 @@ function renderForm(container, activeSpace, accounts) {
     render(container);
   });
 
-  slot.querySelector('#transfer-form').addEventListener('submit', async (event) => {
+  onSubmitOnce(slot.querySelector('#transfer-form'), async (event) => {
     event.preventDefault();
     const formData = new FormData(event.target);
     const errorElement = slot.querySelector('#transfer-form-error');

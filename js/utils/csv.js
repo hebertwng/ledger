@@ -1,7 +1,14 @@
 // Geração de CSV simples (sem dependências externas) e disparo do download no browser.
+// Texto que começa com = + - @ (ou tab/CR) vira fórmula no Excel/Sheets (ex.: uma descrição
+// "=HYPERLINK(...)"). Esses valores ganham um apóstrofo na frente; números como "-12.50" não.
+function neutralizeFormula(text) {
+  if (/^[=+\-@\t\r]/.test(text) && !/^[+-]?\d+([.,]\d+)?$/.test(text)) return `'${text}`;
+  return text;
+}
+
 function escapeCsvValue(value) {
-  const text = String(value ?? '');
-  return /[",\n]/.test(text) ? `"${text.replace(/"/g, '""')}"` : text;
+  const text = neutralizeFormula(String(value ?? ''));
+  return /[",\r\n]/.test(text) ? `"${text.replace(/"/g, '""')}"` : text;
 }
 
 export function buildCsv(headers, rows) {

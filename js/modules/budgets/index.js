@@ -3,32 +3,39 @@ import { iconSvg } from '../../utils/icons.js';
 import { formatCentsForInput } from '../../utils/moneyInput.js';
 import { getActiveSpace } from '../../core/bootstrap.js';
 import { listCategories } from '../../services/categoryRepository.js';
-import { listTransactions, filterTransactions } from '../../services/transactionRepository.js';
+import { listTransactions, filterTransactions, ensureOccurrencesThrough } from '../../services/transactionRepository.js';
 import { listBudgets, createBudget, updateBudget, deleteBudget, calculateBudgetProgress } from '../../services/budgetRepository.js';
 import { centsToDisplay, parseCurrencyInputToCents } from '../../utils/currency.js';
 import { todayISODate, monthRange } from '../../utils/dates.js';
 import { isRequired } from '../../utils/validation.js';
 import { escapeHtml } from '../../utils/html.js';
-import { confirmDialog } from '../../utils/ui.js';
+import { confirmDialog, onSubmitOnce } from '../../utils/ui.js';
 
 let formState = null;
 let periodState = todayISODate().slice(0, 7);
 
 export async function render(container) {
   const activeSpace = await getActiveSpace();
+  const { startDate, endDate } = monthRange(periodState);
+  // Gera as parcelas/recorrências do mês exibido, como a Visão geral faz — senão um mês futuro
+  // apareceria aqui sem os gastos que já estão programados.
+  if (activeSpace) await ensureOccurrencesThrough(activeSpace.id, endDate);
   const [categories, budgets, transactions] = activeSpace
     ? await Promise.all([listCategories(activeSpace.id), listBudgets(activeSpace.id), listTransactions(activeSpace.id)])
     : [[], [], []];
 
   const categoriesById = new Map(categories.map((category) => [category.id, category]));
   const expenseCategories = categories.filter((category) => category.kind === 'expense');
-  const { startDate, endDate } = monthRange(periodState);
-  const periodTransactions = filterTransactions(transactions, { startDate, endDate, kind: 'expense' });
+  const periodTransactions = filterTransactions(transactions, { startDate, endDate, kind: 'expense' }).filter(
+    (transaction) => transaction.status !== 'cancelled'
+  );
   const locale = getLocale();
 
+  // Mesmo critério da Visão geral e da Ledi: o limite de uma categoria inclui as subcategorias dela.
   const rows = budgets.map((budget) => {
+    const categoryIds = new Set([budget.categoryId, ...categories.filter((category) => category.parentId === budget.categoryId).map((category) => category.id)]);
     const spentCents = periodTransactions
-      .filter((transaction) => transaction.categoryId === budget.categoryId)
+      .filter((transaction) => categoryIds.has(transaction.categoryId))
       .reduce((sum, transaction) => sum + Math.abs(transaction.amountCents), 0);
     return { budget, category: categoriesById.get(budget.categoryId), progress: calculateBudgetProgress(budget.limitCents, spentCents) };
   });
@@ -162,7 +169,7 @@ function renderForm(context) {
     render(context.container);
   });
 
-  slot.querySelector('#budget-form').addEventListener('submit', async (event) => {
+  onSubmitOnce(slot.querySelector('#budget-form'), async (event) => {
     event.preventDefault();
     const formData = new FormData(event.target);
     const errorElement = slot.querySelector('#budget-form-error');

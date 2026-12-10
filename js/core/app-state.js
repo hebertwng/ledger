@@ -3,15 +3,16 @@ import { createObservable } from '../utils/observable.js';
 // Estados possíveis da aplicação (seção 2.1 da especificação).
 export const APP_STATES = Object.freeze({
   LOCAL: 'local',
-  FIREBASE_CONFIGURED: 'firebase_configured',
   AUTHENTICATED: 'authenticated',
   OFFLINE: 'offline',
   SYNCING: 'syncing',
   SYNC_ERROR: 'sync_error',
+  RECONNECT: 'reconnect', // Conectado antes, aguardando o clique em Reconectar.
+  READ_ONLY: 'read_only', // Sincronizado com papel de leitor.
 });
 
-// Etapa 2: a aplicação roda sempre em modo local (sem Firebase). As Etapas 7/8
-// passam a alternar entre os demais estados conforme a configuração do usuário.
+// Começa no modo local; o gerenciador de sincronização (js/sync/syncManager.js) muda o estado
+// conforme o provedor conectado.
 const appState = createObservable(APP_STATES.LOCAL);
 
 const connectivity = createObservable(

@@ -9,6 +9,7 @@ import { getAllByIndex } from '../../core/database.js';
 import { centsToDisplay } from '../../utils/currency.js';
 import { todayISODate, formatDateDisplay, formatReferenceMonth } from '../../utils/dates.js';
 import { escapeHtml } from '../../utils/html.js';
+import { isValidISODate } from '../../utils/validation.js';
 import { mascotReact } from '../../core/mascot.js';
 
 let payState = null;
@@ -172,8 +173,9 @@ function renderPayForm(context) {
       </div>
       <div class="form-field">
         <label for="pay-date">${t('invoices.payForm.date')}</label>
-        <input id="pay-date" name="date" type="date" value="${todayISODate()}" />
+        <input id="pay-date" name="date" type="date" value="${todayISODate()}" required />
       </div>
+      <p class="form-error" id="pay-form-error" hidden></p>
       <div class="form-actions">
         <button type="submit" class="button button--primary">${t('invoices.payForm.confirm')}</button>
         <button type="button" id="pay-form-cancel" class="button">${t('common.cancel')}</button>
@@ -190,11 +192,23 @@ function renderPayForm(context) {
     event.preventDefault();
     const formData = new FormData(event.target);
     const accountId = String(formData.get('accountId'));
-    const paymentDate = String(formData.get('date'));
+    const paymentDate = String(formData.get('date') || '');
+    const errorElement = slot.querySelector('#pay-form-error');
+    const submitButton = event.target.querySelector('button[type="submit"]');
+    const showError = (message) => {
+      errorElement.textContent = message;
+      errorElement.hidden = false;
+    };
+    if (!isValidISODate(paymentDate)) return showError(t('transfers.validation.dateInvalid'));
+    // Um segundo clique durante a gravação pagaria a fatura de novo (debitando a conta duas vezes).
+    if (submitButton.disabled) return;
+    submitButton.disabled = true;
 
     try {
       await payInvoice(context.activeSpace.id, invoice.id, { accountId, paymentDate });
     } catch (error) {
+      submitButton.disabled = false;
+      showError(t('settings.failed', { message: error.message }));
       mascotReact('error', { message: error.message });
       return;
     }

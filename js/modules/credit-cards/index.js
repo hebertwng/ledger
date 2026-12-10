@@ -13,7 +13,7 @@ import { centsToDisplay, parseCurrencyInputToCents } from '../../utils/currency.
 import { isRequired, isValidDayOfMonth } from '../../utils/validation.js';
 import { escapeHtml } from '../../utils/html.js';
 import { iconSvg } from '../../utils/icons.js';
-import { institutionIconHtml, institutionPickerHtml, openModal } from '../../utils/ui.js';
+import { institutionIconHtml, institutionPickerHtml, openModal, onSubmitOnce } from '../../utils/ui.js';
 import { navigateTo } from '../../core/router.js';
 
 let formState = null;
@@ -164,7 +164,7 @@ function renderForm(container, activeSpace, accounts) {
   modal.querySelector('#card-form-cancel').addEventListener('click', close);
   modal.querySelector('#card-name').focus();
 
-  modal.querySelector('#card-form').addEventListener('submit', async (event) => {
+  onSubmitOnce(modal.querySelector('#card-form'), async (event) => {
     event.preventDefault();
     const formData = new FormData(event.target);
     const errorElement = modal.querySelector('#card-form-error');

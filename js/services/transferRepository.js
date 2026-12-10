@@ -1,4 +1,4 @@
-import { getAllByIndex, putRecord, getRecord } from '../core/database.js';
+import { getAllByIndex, getRecord, putRecordsAtomic } from '../core/database.js';
 import { getCurrentUser } from '../core/auth.js';
 import { createId } from '../utils/ids.js';
 import { nowISOTimestamp } from '../utils/dates.js';
@@ -55,9 +55,6 @@ export async function createTransfer(spaceId, input) {
     timestamp,
   });
 
-  await putRecord('transactions', fromTransaction);
-  await putRecord('transactions', toTransaction);
-
   const transfer = {
     id: transferId,
     spaceId,
@@ -75,7 +72,13 @@ export async function createTransfer(spaceId, input) {
     deletedAt: null,
     version: 1,
   };
-  await putRecord('transfers', transfer);
+  // Os dois lados e o registro da transferência são gravados juntos: uma falha no meio nunca
+  // deixa só a saída (ou só a entrada) afetando o saldo.
+  await putRecordsAtomic([
+    ['transactions', fromTransaction],
+    ['transactions', toTransaction],
+    ['transfers', transfer],
+  ]);
   return transfer;
 }
 
@@ -95,30 +98,38 @@ export async function updateTransfer(transferId, changes) {
 
   const fromTransaction = await getRecord('transactions', transfer.fromTransactionId);
   const toTransaction = await getRecord('transactions', transfer.toTransactionId);
-
-  await putRecord('transactions', {
-    ...fromTransaction,
-    accountId: next.fromAccountId,
-    amountCents: -next.amountCents,
-    date: next.date,
-    description: next.description,
-    updatedAt: now,
-    updatedBy: user.uid,
-    version: fromTransaction.version + 1,
-  });
-  await putRecord('transactions', {
-    ...toTransaction,
-    accountId: next.toAccountId,
-    amountCents: next.amountCents,
-    date: next.date,
-    description: next.description,
-    updatedAt: now,
-    updatedBy: user.uid,
-    version: toTransaction.version + 1,
-  });
+  if (!fromTransaction || !toTransaction) throw new Error('Lançamentos da transferência não encontrados.');
 
   const updatedTransfer = { ...transfer, ...next, updatedAt: now, updatedBy: user.uid, version: transfer.version + 1 };
-  await putRecord('transfers', updatedTransfer);
+  await putRecordsAtomic([
+    [
+      'transactions',
+      {
+        ...fromTransaction,
+        accountId: next.fromAccountId,
+        amountCents: -next.amountCents,
+        date: next.date,
+        description: next.description,
+        updatedAt: now,
+        updatedBy: user.uid,
+        version: fromTransaction.version + 1,
+      },
+    ],
+    [
+      'transactions',
+      {
+        ...toTransaction,
+        accountId: next.toAccountId,
+        amountCents: next.amountCents,
+        date: next.date,
+        description: next.description,
+        updatedAt: now,
+        updatedBy: user.uid,
+        version: toTransaction.version + 1,
+      },
+    ],
+    ['transfers', updatedTransfer],
+  ]);
   return updatedTransfer;
 }
 
@@ -129,12 +140,13 @@ export async function deleteTransfer(transferId) {
   const transfer = await getRecord('transfers', transferId);
   if (!transfer) throw new Error('Transferência não encontrada.');
 
+  const entries = [];
   for (const transactionId of [transfer.fromTransactionId, transfer.toTransactionId]) {
     const transaction = await getRecord('transactions', transactionId);
     if (transaction) {
-      await putRecord('transactions', { ...transaction, deletedAt: now, updatedAt: now, updatedBy: user.uid, version: transaction.version + 1 });
+      entries.push(['transactions', { ...transaction, deletedAt: now, updatedAt: now, updatedBy: user.uid, version: transaction.version + 1 }]);
     }
   }
-
-  await putRecord('transfers', { ...transfer, deletedAt: now, updatedAt: now, updatedBy: user.uid, version: transfer.version + 1 });
+  entries.push(['transfers', { ...transfer, deletedAt: now, updatedAt: now, updatedBy: user.uid, version: transfer.version + 1 }]);
+  await putRecordsAtomic(entries);
 }

@@ -12,7 +12,7 @@ import {
 import { isRequired } from '../../utils/validation.js';
 import { escapeHtml } from '../../utils/html.js';
 import { iconSvg } from '../../utils/icons.js';
-import { categoryIconHtml, iconPickerHtml, colorPickerHtml, openModal, CATEGORY_COLORS, confirmDialog } from '../../utils/ui.js';
+import { categoryIconHtml, iconPickerHtml, colorPickerHtml, openModal, CATEGORY_COLORS, confirmDialog, onSubmitOnce } from '../../utils/ui.js';
 
 // Aba exibida (despesas ou receitas) — o cadastro é sempre do tipo da aba aberta.
 let activeKind = 'expense';
@@ -213,7 +213,7 @@ function renderForm(container, activeSpace, categories) {
 
   modal.querySelector('#category-delete')?.addEventListener('click', () => handleDelete(container, activeSpace, categories, modal));
 
-  form.addEventListener('submit', async (event) => {
+  onSubmitOnce(form, async (event) => {
     event.preventDefault();
     const formData = new FormData(form);
     const errorElement = modal.querySelector('#category-form-error');

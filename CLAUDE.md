@@ -1,0 +1,4 @@
+- Rode os testes com `npm test`.
+- Para testar no navegador, use `npm start`, não abra o `index.html` direto.
+- Não edite saldos de contas à mão; recalcule-os a partir dos lançamentos.
+- Valores ficam em centavos em `amountCents`: negativo é saída, positivo é entrada.

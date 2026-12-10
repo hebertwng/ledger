@@ -1,9 +1,9 @@
 import { getAllByIndex, putRecord, getRecord } from '../core/database.js';
 import { getCurrentUser } from '../core/auth.js';
-import { createId } from '../utils/ids.js';
+import { createId, deterministicId } from '../utils/ids.js';
 import { nowISOTimestamp, todayISODate } from '../utils/dates.js';
 import { buildInstallmentAmounts, planMissingOccurrences, unmaterializedInstallmentCents, addDays, endOfMonth } from '../utils/recurrence.js';
-import { getOrCreateInvoice } from './invoiceRepository.js';
+import { getOrCreateInvoice, isInvoiceLocked } from './invoiceRepository.js';
 
 export const TRANSACTION_STATUSES = Object.freeze(['pending', 'paid', 'received', 'cancelled']);
 export const RECURRENCE_FREQUENCIES = Object.freeze(['weekly', 'monthly', 'annual']);
@@ -37,13 +37,23 @@ function baseTransactionFields({ spaceId, userId, timestamp }) {
 // Resolve a conta OU o cartão de um lançamento para uma data específica. Uma compra no cartão
 // sempre gera/reaproveita a fatura correspondente (seção 6); a UI garante que só despesas
 // podem ser lançadas no cartão (não existe "receita no cartão").
-async function resolvePaymentTarget(spaceId, input, date) {
+async function resolvePaymentTarget(spaceId, input, date, { rejectPaidInvoice = false } = {}) {
   if (input.creditCardId) {
     const card = await getRecord('creditCards', input.creditCardId);
     const invoice = await getOrCreateInvoice(spaceId, card, date);
+    if (rejectPaidInvoice) assertInvoiceNotPaid(invoice);
     return { accountId: null, creditCardId: card.id, invoiceId: invoice.id };
   }
   return { accountId: input.accountId, creditCardId: null, invoiceId: null };
+}
+
+// Uma fatura paga tem o total congelado (paidAmountCents) e não entra mais no limite usado:
+// uma compra que caísse nela nunca seria cobrada, e tirar/alterar uma compra dela a cobraria
+// de novo em outra fatura. Por isso essas operações são recusadas com uma mensagem clara.
+function assertInvoiceNotPaid(invoice) {
+  if (invoice && isInvoiceLocked(invoice)) {
+    throw new Error(`A fatura ${invoice.referenceMonth} deste cartão já foi paga; escolha uma data de outra fatura.`);
+  }
 }
 
 export async function listSeries(spaceId) {
@@ -94,7 +104,7 @@ export function sortTransactions(transactions, sortBy = 'date') {
 export async function createSimpleTransaction(spaceId, input) {
   const user = getCurrentUser();
   const timestamp = nowISOTimestamp();
-  const target = await resolvePaymentTarget(spaceId, input, input.date);
+  const target = await resolvePaymentTarget(spaceId, input, input.date, { rejectPaidInvoice: true });
   const transaction = {
     id: createId(),
     ...baseTransactionFields({ spaceId, userId: user.uid, timestamp }),
@@ -138,6 +148,7 @@ export async function createInstallmentSeries(spaceId, input) {
   const user = getCurrentUser();
   const timestamp = nowISOTimestamp();
   const amounts = buildInstallmentAmounts(input.totalAmountCents, input.installmentsTotal);
+  await resolvePaymentTarget(spaceId, input, input.date, { rejectPaidInvoice: true });
 
   const series = {
     id: createId(),
@@ -166,6 +177,7 @@ export async function createInstallmentSeries(spaceId, input) {
 export async function createRecurringSeries(spaceId, input) {
   const user = getCurrentUser();
   const timestamp = nowISOTimestamp();
+  await resolvePaymentTarget(spaceId, input, input.date, { rejectPaidInvoice: true });
 
   const series = {
     id: createId(),
@@ -205,7 +217,9 @@ async function materializeSeries(spaceId, series, existing, throughDate) {
     const target = await resolvePaymentTarget(spaceId, template, occurrence.date);
     const isFirst = series.kind === 'installment' ? occurrence.installmentNumber === 1 : occurrence.date === series.startDate;
     const transaction = {
-      id: createId(),
+      // Id determinístico: dois aparelhos que geram a mesma ocorrência antes de sincronizar
+      // produzem o mesmo registro, em vez de duas cópias (docs/decisoes-tecnicas.md, D7).
+      id: deterministicId('occurrence', series.id, occurrence.installmentNumber ?? occurrence.date),
       ...baseTransactionFields({ spaceId, userId: user.uid, timestamp }),
       kind: template.kind,
       description: template.description || '',
@@ -216,6 +230,7 @@ async function materializeSeries(spaceId, series, existing, throughDate) {
       status: isFirst && template.firstStatus ? template.firstStatus : 'pending',
       seriesId: series.id,
       installmentNumber: occurrence.installmentNumber,
+      generated: true,
     };
     await putRecord('transactions', transaction);
     created.push(transaction);
@@ -247,7 +262,21 @@ function withLegacyTemplate(series, existing) {
 // "throughDate" (normalmente o último dia do mês sendo visualizado). Chamado ao abrir/navegar
 // a tela de Lançamentos e a Visão geral — é isso que faz as parcelas e recorrências "aparecerem"
 // conforme o usuário avança os meses, sem criar tudo antecipadamente.
-export async function ensureOccurrencesThrough(spaceId, throughDate) {
+// As chamadas são enfileiradas por espaço: duas renderizações seguidas (ex.: clicar "próximo
+// mês" rápido) leriam o mesmo retrato do banco e gravariam a mesma ocorrência duas vezes.
+const occurrenceQueues = new Map();
+
+export function ensureOccurrencesThrough(spaceId, throughDate) {
+  const previous = occurrenceQueues.get(spaceId) || Promise.resolve();
+  const run = previous.catch(() => {}).then(() => materializeAllSeries(spaceId, throughDate));
+  occurrenceQueues.set(spaceId, run);
+  run.finally(() => {
+    if (occurrenceQueues.get(spaceId) === run) occurrenceQueues.delete(spaceId);
+  }).catch(() => {});
+  return run;
+}
+
+async function materializeAllSeries(spaceId, throughDate) {
   const [seriesList, transactions] = await Promise.all([
     getAllByIndex('transactionSeries', 'bySpace', spaceId),
     getAllByIndex('transactions', 'bySpace', spaceId),
@@ -325,11 +354,20 @@ export async function updateTransactionScoped(spaceId, transactionId, changes, {
 
   for (const transaction of toApply) {
     let invoiceOverride = {};
-    // Mudar a data de uma compra no cartão recalcula a fatura correspondente (seção 6).
-    if (changes.date && transaction.creditCardId) {
-      const card = await getRecord('creditCards', transaction.creditCardId);
-      const invoice = await getOrCreateInvoice(spaceId, card, changes.date);
-      invoiceOverride = { invoiceId: invoice.id };
+    if (transaction.creditCardId) {
+      const changesAmount = 'amountCents' in changes && changes.amountCents !== transaction.amountCents;
+      const changesDate = Boolean(changes.date) && changes.date !== transaction.date;
+      // Valor/data de uma compra de fatura já paga não podem mudar: o pagamento já foi feito.
+      if ((changesAmount || changesDate) && transaction.invoiceId) {
+        assertInvoiceNotPaid(await getRecord('invoices', transaction.invoiceId));
+      }
+      // Mudar a data de uma compra no cartão recalcula a fatura correspondente (seção 6).
+      if (changesDate) {
+        const card = await getRecord('creditCards', transaction.creditCardId);
+        const invoice = await getOrCreateInvoice(spaceId, card, changes.date);
+        assertInvoiceNotPaid(invoice);
+        invoiceOverride = { invoiceId: invoice.id };
+      }
     }
     await putRecord('transactions', {
       ...transaction,

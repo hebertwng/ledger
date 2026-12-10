@@ -29,7 +29,7 @@ import { getAllByIndex } from '../../core/database.js';
 import { isRequired, isValidISODate } from '../../utils/validation.js';
 import { escapeHtml } from '../../utils/html.js';
 import { iconSvg } from '../../utils/icons.js';
-import { categoryIconHtml, institutionIconHtml, colorFromText as colorFromTextBase, openModal, confirmDialog } from '../../utils/ui.js';
+import { categoryIconHtml, institutionIconHtml, colorFromText as colorFromTextBase, openModal, confirmDialog, onSubmitOnce } from '../../utils/ui.js';
 import { mountCategoryCombo, buildCategoryOptions } from '../../utils/categoryCombo.js';
 import { navigateTo } from '../../core/router.js';
 import { mascotReact } from '../../core/mascot.js';
@@ -945,7 +945,7 @@ function renderForm(context) {
 
   if (!isEdit) modal.querySelector('#tx-description').focus();
 
-  form.addEventListener('submit', async (event) => {
+  onSubmitOnce(form, async (event) => {
     event.preventDefault();
     const createAnother = saveAndNew;
     saveAndNew = false;
@@ -976,17 +976,26 @@ function renderForm(context) {
     if (isEdit) {
       // A situação só muda se a chave foi alterada (preserva "cancelado" e o tipo de baixa).
       const wasSettled = SETTLED_STATUSES_SET.has(transaction.status);
-      const status = draft.settled === wasSettled ? transaction.status : draft.settled ? settledStatus : 'pending';
-      const changes = { description, categoryId, status };
+      // Só envia "status" quando a chave foi de fato alterada: senão, editar a descrição com
+      // "este e os próximos" copiaria a situação desta ocorrência (ex.: pago) para as demais.
+      const changes = { description, categoryId };
+      if (draft.settled !== wasSettled) changes.status = draft.settled ? settledStatus : 'pending';
       if (!transaction.creditCardId) changes.accountId = accountId;
       if (!transaction.seriesId) {
         changes.amountCents = kind === 'expense' && amountCents !== 0 ? -amountCents : amountCents;
         changes.date = date;
       }
-      const result = await updateTransactionScoped(context.activeSpace.id, transaction.id, changes, {
-        scope: formState.scope,
-        includePaid: formState.includePaid,
-      });
+      let result;
+      try {
+        result = await updateTransactionScoped(context.activeSpace.id, transaction.id, changes, {
+          scope: formState.scope,
+          includePaid: formState.includePaid,
+        });
+      } catch (error) {
+        showError(t('settings.failed', { message: error.message }));
+        mascotReact('error');
+        return;
+      }
       formState = null;
       if (result.skippedCount > 0) window.alert(t('transactions.scope.skippedNote', { count: result.skippedCount }));
       render(context.container);

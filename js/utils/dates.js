@@ -1,6 +1,11 @@
 // Datas (dia) são armazenadas como string ISO "YYYY-MM-DD"; timestamps como ISO 8601 completo.
-export function todayISODate() {
-  return new Date().toISOString().slice(0, 10);
+// Usa o fuso LOCAL do usuário: toISOString() devolveria a data em UTC, e no Brasil (UTC−3)
+// "hoje" viraria amanhã a partir das 21h.
+export function todayISODate(now = new Date()) {
+  const year = now.getFullYear();
+  const month = String(now.getMonth() + 1).padStart(2, '0');
+  const day = String(now.getDate()).padStart(2, '0');
+  return `${year}-${month}-${day}`;
 }
 
 export function nowISOTimestamp() {
