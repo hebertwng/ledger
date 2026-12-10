@@ -12,8 +12,8 @@ import { ensureOccurrencesThrough } from './services/transactionRepository.js';
 import { todayISODate } from './utils/dates.js';
 import { endOfMonth } from './utils/recurrence.js';
 import { getAppState, onAppStateChange, getConnectivity, onConnectivityChange } from './core/app-state.js';
-import { initMascot, refreshMascotTexts } from './core/mascot.js';
-import { initSync, onRemoteChanges } from './sync/syncManager.js';
+import { initMascot, refreshMascotTexts, mascotReact } from './core/mascot.js';
+import { initSync, onRemoteChanges, getSyncStatus } from './sync/syncManager.js';
 
 import * as dashboardModule from './modules/dashboard/index.js';
 import * as accountsModule from './modules/accounts/index.js';
@@ -188,8 +188,9 @@ async function bootstrapApp() {
   registerRoute('/investments', investmentsModule.render);
   registerRoute('/sync', syncModule.render);
   registerRoute('/privacy', privacyModule.render);
-  onRemoteChanges(() => {
+  onRemoteChanges((count) => {
     refreshAfterRemoteChanges().catch((error) => console.warn(error));
+    mascotReact('syncRemoteChanges', { count });
   });
 
   initRouter({
@@ -204,6 +205,24 @@ async function bootstrapApp() {
 
   // Ledi: personagem animado no menu lateral; no primeiro acesso se apresenta e pede a escolha do visual.
   await initMascot();
+  remindSyncSignIn();
+}
+
+// Conectado ao Google Drive, mas o acesso não fica salvo entre aberturas: a Ledi lembra de entrar
+// de novo (uma vez por aba, depois do cumprimento de abertura).
+const SYNC_REMINDER_KEY = 'ledger.sync.reminded';
+function remindSyncSignIn() {
+  const status = getSyncStatus();
+  if (status.provider !== 'drive' || status.errorCode !== 'auth') return;
+  try {
+    if (sessionStorage.getItem(SYNC_REMINDER_KEY)) return;
+    sessionStorage.setItem(SYNC_REMINDER_KEY, '1');
+  } catch {
+    // Sem sessionStorage: lembra a cada abertura.
+  }
+  setTimeout(() => {
+    if (getSyncStatus().errorCode === 'auth') mascotReact('syncNeedsSignIn');
+  }, 7000);
 }
 
 initTheme();

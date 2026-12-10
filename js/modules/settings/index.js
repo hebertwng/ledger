@@ -37,6 +37,7 @@ function mascotSectionHtml() {
     <div class="mascot-settings">
       <div class="mascot-settings__fields">
         <label class="switch"><input type="checkbox" id="mascot-enabled" ${settings.enabled && settings.gender ? 'checked' : ''} /><span class="switch__track"></span>${t('settings.mascot.enabled')}</label>
+        <label class="switch"><input type="checkbox" id="mascot-hover-hints" ${settings.hoverHints !== false ? 'checked' : ''} ${settings.enabled && settings.gender ? '' : 'disabled'} /><span class="switch__track"></span>${t('settings.mascot.hoverHints')}</label>
         <div class="form-field">
           <span class="form-label">${t('settings.mascot.gender')}</span>
           <div class="lm-segment" role="radiogroup" aria-label="${t('settings.mascot.gender')}">
@@ -74,6 +75,9 @@ function bindMascotSection(container) {
       render(container);
     });
   }
+  container.querySelector('#mascot-hover-hints')?.addEventListener('change', (event) => {
+    updateMascotSettings({ hoverHints: event.target.checked });
+  });
   container.querySelector('#mascot-high-value').addEventListener('change', (event) => {
     const cents = parseCurrencyInputToCents(event.target.value);
     updateMascotSettings({ highValueCents: Math.max(0, cents) });

@@ -213,9 +213,9 @@ export async function render(container) {
           </div>
         </div>
         <div class="ov-summary__actions">
-          <button type="button" class="button button--expense" id="quick-action-expense">${iconSvg('arrowDown', { size: 18 })} ${t('dashboard.quickAction.expense')}</button>
-          <button type="button" class="button button--income" id="quick-action-income">${iconSvg('arrowUp', { size: 18 })} ${t('dashboard.quickAction.income')}</button>
-          <button type="button" class="button" id="quick-action-transfer">${iconSvg('transfers', { size: 18 })} ${t('dashboard.quickAction.transfer')}</button>
+          <button type="button" class="button button--expense" id="quick-action-expense" data-ledi-hint="mascot.hint.newKind.expense">${iconSvg('arrowDown', { size: 18 })} ${t('dashboard.quickAction.expense')}</button>
+          <button type="button" class="button button--income" id="quick-action-income" data-ledi-hint="mascot.hint.newKind.income">${iconSvg('arrowUp', { size: 18 })} ${t('dashboard.quickAction.income')}</button>
+          <button type="button" class="button" id="quick-action-transfer" data-ledi-hint="mascot.hint.newKind.transfer">${iconSvg('transfers', { size: 18 })} ${t('dashboard.quickAction.transfer')}</button>
           <button type="button" class="button button--primary ov-summary__add" id="quick-action-new" title="${t('transactions.newButton')}" aria-label="${t('transactions.newButton')}">${iconSvg('plus', { size: 20 })}</button>
         </div>
       </article>

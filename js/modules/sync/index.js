@@ -28,6 +28,12 @@ import {
 } from '../../sync/syncManager.js';
 import { buildBackup } from '../../services/dataManagementRepository.js';
 import { todayISODate } from '../../utils/dates.js';
+import { mascotReact } from '../../core/mascot.js';
+
+// Primeiro nome da conta Google, para a Ledi cumprimentar.
+function firstName(account) {
+  return String(account?.displayName || '').trim().split(/\s+/)[0] || '';
+}
 
 const EMAIL = /^[^\s@<>"']{1,64}@[^\s@<>"']{1,190}\.[^\s@<>"']{2,}$/;
 
@@ -213,6 +219,7 @@ async function fillShareList(container) {
       button.disabled = true;
       try {
         await removeShare(button.dataset.removeShare);
+        mascotReact('syncShareRemoved');
         await fillShareList(container);
       } catch (error) {
         button.disabled = false;
@@ -236,6 +243,7 @@ function bindShareSection(container) {
     }
     try {
       await shareWith(email, role);
+      mascotReact('syncInviteSent', { email });
       form.reset();
       hideError(container, '#sync-share-error');
       await fillShareList(container);
@@ -288,6 +296,7 @@ function wizard(container) {
   const closeModal = () => slot.querySelector('[data-modal-close]')?.click();
 
   function showFailure(error) {
+    mascotReact('syncError', { message: errorText(error?.code) });
     const modal = show(`
       <div class="form-note sync-note--danger"><p>${escapeHtml(errorText(error?.code))}</p></div>
       <div class="form-actions"><button type="button" class="button" id="wizard-close">${t('common.close')}</button></div>
@@ -358,6 +367,7 @@ function wizard(container) {
       try {
         await createSyncFile(account);
         closeModal();
+        mascotReact('syncConnected');
         render(container);
       } catch (error) {
         showFailure(error);
@@ -399,6 +409,7 @@ function wizard(container) {
       try {
         await joinSyncFile(fileId, account);
         closeModal();
+        mascotReact('syncJoined');
         render(container);
       } catch (error) {
         showFailure(error);
@@ -408,9 +419,11 @@ function wizard(container) {
 
   return async function start() {
     busy(t('sync.wizard.signingIn'));
+    mascotReact('syncSigningIn');
     try {
       const result = await startGoogleConnection();
       account = result.account;
+      mascotReact('syncSignedIn', { name: firstName(account) });
       chooseStep(result.files);
     } catch (error) {
       if (error?.code === 'cancelled') {
@@ -480,6 +493,18 @@ function slotHasModal(container) {
   return Boolean(container.querySelector('#sync-modal-slot [data-modal-overlay]'));
 }
 
+// Resultado de um ciclo pedido pela pessoa (Sincronizar agora / Entrar de novo): null = não
+// sincronizou, e a situação diz o motivo.
+function reactToSync(result) {
+  if (result) {
+    mascotReact('syncDone', { pulled: result.pulled || 0 });
+    return;
+  }
+  const status = getSyncStatus();
+  if (status.state === 'offline') mascotReact('syncOffline');
+  else if (status.state === 'error' && status.errorCode !== 'auth') mascotReact('syncError', { message: errorText(status.errorCode) });
+}
+
 function bindStatus(container) {
   // Precisa rodar dentro do clique: o navegador só deixa abrir a janela do Google assim.
   container.querySelector('#sync-connect-drive')?.addEventListener('click', () => wizard(container)());
@@ -496,9 +521,9 @@ function bindStatus(container) {
       }
     });
   };
-  run('#sync-now', () => syncNow({ force: true }));
+  run('#sync-now', async () => reactToSync(await syncNow({ force: true })));
   run('#sync-reconnect', async () => {
-    await reconnect();
+    reactToSync(await reconnect());
     // A lista da família precisava do acesso ao Google: redesenha a tela inteira.
     render(container);
   });
@@ -508,6 +533,7 @@ function bindStatus(container) {
     const ok = await confirmDialog(message, { confirmLabel: t('sync.disconnect') });
     if (!ok) return;
     await disconnectSync();
+    mascotReact('syncDisconnected');
     render(container);
   });
   const link = getSyncFileLink();

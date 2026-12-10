@@ -31,6 +31,7 @@ import { escapeHtml } from '../utils/html.js';
 import { iconSvg } from '../utils/icons.js';
 import { prefersReducedMotion } from '../utils/motion.js';
 import { showNotice } from '../utils/notify.js';
+import { hintFor, HINT_TARGETS } from './mascotHints.js';
 
 const SETTINGS_KEY = 'ledger.mascot';
 const LEVEL_KEY_PREFIX = 'ledger.mascot.level.';
@@ -38,7 +39,8 @@ const GREETED_KEY = 'ledger.mascot.greeted';
 const AFTER_RELOAD_KEY = 'ledger.mascot.afterReload';
 const IDLE_TIMEOUT_MS = 90_000;
 // gender null = ainda não escolhido: no primeiro acesso, Ledi se apresenta e a pessoa escolhe o visual.
-const DEFAULT_SETTINGS = Object.freeze({ enabled: true, gender: null, highValueCents: 100000 });
+// hoverHints: ao passar o mouse/dedo por uma opção, Ledi diz o que ela faz.
+const DEFAULT_SETTINGS = Object.freeze({ enabled: true, gender: null, highValueCents: 100000, hoverHints: true });
 export const MASCOT_NAME = 'Ledi';
 
 const P = typeof window !== 'undefined' ? window.Personagem : null;
@@ -54,6 +56,13 @@ const heroStages = new Set();
 const listeners = new Set();
 let idleTimer = null;
 let initialized = false;
+// Sincronização: evita duas falas seguidas para a mesma coisa (ex.: "entrou no arquivo" e logo
+// depois "chegaram novidades" pelo mesmo motivo).
+const SYNC_QUIET_MS = 8000;
+let lastSyncReactionAt = 0;
+// Até quando uma reação a um evento (salvar, pagar, erro...) está no ar: as dicas de opção não a
+// interrompem.
+let eventBusyUntil = 0;
 
 /* ------------------------------------------------------------------ */
 /* Armazenamento                                                       */
@@ -336,8 +345,77 @@ function play(state, message, tone, { ms = DURATIONS[state] || 2500, after = nul
   if (!isMascotEnabled()) return;
   const stage = activeStage();
   if (!stage) return;
-  stage.set(state, { ms: ms ? readingTime(message, ms) : 0, message, tone, after });
+  const duration = ms ? readingTime(message, ms) : 0;
+  eventBusyUntil = Date.now() + duration;
+  stage.set(state, { ms: duration, message, tone, after });
   if (confetti) burstConfetti();
+}
+
+/* ------------------------------------------------------------------ */
+/* Dicas ao passar o mouse ou o dedo por uma opção                     */
+/* ------------------------------------------------------------------ */
+const HINT_DWELL_MS = 450; // mouse parado em cima por esse tempo = interesse (não só passando)
+const HINT_REPEAT_MS = 6000; // a mesma opção não é comentada de novo logo em seguida
+let hintTimer = null;
+let hintTarget = null;
+let lastHint = { element: null, at: 0 };
+
+function hintsEnabled() {
+  return isMascotEnabled() && settings.hoverHints !== false;
+}
+
+function hintableTarget(node) {
+  const element = node instanceof Element ? node.closest(HINT_TARGETS) : null;
+  if (!element) return null;
+  // A própria Ledi, o balão e o painel dela têm comportamento próprio.
+  if (element.closest('#sidebar-mascot, .lm-bubble, .lm-stage')) return null;
+  return element;
+}
+
+function currentRoute() {
+  return window.location.hash.replace(/^#/, '') || '/dashboard';
+}
+
+function showHint(element) {
+  if (!hintsEnabled() || !element.isConnected) return;
+  if (Date.now() < eventBusyUntil) return;
+  if (lastHint.element === element && Date.now() - lastHint.at < HINT_REPEAT_MS) return;
+  const hint = hintFor(element, t, { currentRoute: currentRoute() });
+  if (!hint?.text) return;
+  const stage = activeStage();
+  if (!stage) return;
+  lastHint = { element, at: Date.now() };
+  stage.set(hint.state, { ms: Math.min(4500, readingTime(hint.text, 1800)), message: hint.text, tone: hint.tone });
+}
+
+function setupHoverHints() {
+  // Mouse/caneta: comenta depois de uma pequena pausa sobre a opção.
+  document.addEventListener('pointerover', (event) => {
+    if (event.pointerType === 'touch') return;
+    const element = hintableTarget(event.target);
+    if (element === hintTarget) return;
+    clearTimeout(hintTimer);
+    hintTarget = element;
+    if (element) hintTimer = setTimeout(() => showHint(element), HINT_DWELL_MS);
+  });
+  document.addEventListener('pointerout', (event) => {
+    if (event.pointerType === 'touch' || !hintTarget) return;
+    if (event.relatedTarget instanceof Node && hintTarget.contains(event.relatedTarget)) return;
+    clearTimeout(hintTimer);
+    hintTarget = null;
+  });
+  // Dedo: comenta assim que toca na opção (no celular não existe "passar por cima").
+  document.addEventListener('pointerdown', (event) => {
+    if (event.pointerType !== 'touch') return;
+    const element = hintableTarget(event.target);
+    if (element) showHint(element);
+  }, { passive: true });
+  // Teclado: ao chegar numa opção com Tab, mesma dica.
+  document.addEventListener('focusin', (event) => {
+    if (!(event.target instanceof Element) || !event.target.matches(':focus-visible')) return;
+    const element = hintableTarget(event.target);
+    if (element) showHint(element);
+  });
 }
 
 export function mascotSay(state, message, tone = '') {
@@ -401,6 +479,16 @@ async function noticeForEvent(event, payload) {
       return showNotice(t('notice.investmentUpdated'), payload.gainCents < 0 ? 'warning' : 'success', { closeLabel: t('notice.close') });
     case 'error':
       return showNotice(payload.message ? t('settings.failed', { message: payload.message }) : t('notice.error'), 'error', { closeLabel: t('notice.close') });
+    // Sincronização: a tela já mostra a situação; aqui só as confirmações que somem rápido.
+    case 'syncConnected':
+    case 'syncJoined':
+      return showNotice(t('notice.syncConnected'), 'success', { closeLabel: t('notice.close') });
+    case 'syncDone':
+      return showNotice(t('notice.syncDone'), 'success', { closeLabel: t('notice.close') });
+    case 'syncInviteSent':
+      return showNotice(t('notice.syncInviteSent', { email: payload.email || '' }), 'success', { closeLabel: t('notice.close') });
+    case 'syncDisconnected':
+      return showNotice(t('notice.syncDisconnected'), 'info', { closeLabel: t('notice.close') });
     default:
       return null;
   }
@@ -495,6 +583,55 @@ export async function mascotReact(event, payload = {}) {
         else play('ok', t('mascot.say.investmentUpdated'));
         return;
       }
+      // Sincronização com o Google Drive. Só "chegaram novidades" e "entrou num arquivo" mudam
+      // dados e seguem para a reavaliação da saúde financeira.
+      case 'syncSigningIn':
+        lastSyncReactionAt = Date.now();
+        play('look', t('mascot.say.syncSigningIn'), '', { ms: 6000 });
+        return;
+      case 'syncSignedIn':
+        lastSyncReactionAt = Date.now();
+        play('wave', payload.name ? t('mascot.say.syncSignedInName', { name: payload.name }) : t('mascot.say.syncSignedIn'));
+        return;
+      case 'syncConnected':
+        lastSyncReactionAt = Date.now();
+        play('celebrate', t('mascot.say.syncConnected'), 'party', { confetti: true, ms: 3600 });
+        return;
+      case 'syncJoined':
+        lastSyncReactionAt = Date.now();
+        play('celebrate', t('mascot.say.syncJoined'), 'party', { confetti: true, ms: 3600 });
+        break;
+      case 'syncDone':
+        lastSyncReactionAt = Date.now();
+        if (payload.pulled > 0) play('income', t('mascot.say.syncPulled', { count: payload.pulled }), 'money');
+        else play('ok', t('mascot.say.syncDone'));
+        return;
+      case 'syncRemoteChanges':
+        // Logo depois de outra reação da sincronização (ex.: entrar num arquivo), não repete.
+        if (Date.now() - lastSyncReactionAt < SYNC_QUIET_MS) break;
+        lastSyncReactionAt = Date.now();
+        play('look', t('mascot.say.syncPulled', { count: payload.count || 0 }), 'money');
+        break;
+      case 'syncInviteSent':
+        play('wave', t('mascot.say.syncInviteSent', { email: payload.email || '' }));
+        return;
+      case 'syncShareRemoved':
+        play('ok', t('mascot.say.syncShareRemoved'));
+        return;
+      case 'syncDisconnected':
+        lastSyncReactionAt = Date.now();
+        play('bye', t('mascot.say.syncDisconnected'));
+        return;
+      case 'syncNeedsSignIn':
+        play('wave', t('mascot.say.syncNeedsSignIn'), '', { ms: 4200 });
+        return;
+      case 'syncOffline':
+        play('think', t('mascot.say.syncOffline'), 'warn');
+        return;
+      case 'syncError':
+        lastSyncReactionAt = Date.now();
+        play('error', payload.message || t('mascot.say.error'), 'alert');
+        return;
       case 'working':
         play('think', t('mascot.say.thinking'), '', { ms: payload.ms || 2200 });
         return;
@@ -1076,6 +1213,7 @@ export async function initMascot() {
   window.addEventListener('unhandledrejection', () => mascotReact('error'));
 
   watchAppMessages();
+  setupHoverHints();
   // O balão acompanha Ledi quando a janela muda de tamanho ou o menu é recolhido/expandido.
   const reposition = () => activeStage()?.positionBubble();
   window.addEventListener('resize', reposition);
