@@ -66,20 +66,24 @@
           <li><a href="#/accounts" data-route="/accounts"><span class="sidebar__icon" data-icon="accounts"></span><span class="sidebar__label" data-i18n="nav.accounts"></span><span class="sidebar__count" id="nav-count-accounts" hidden></span></a></li>
           <li><a href="#/credit-cards" data-route="/credit-cards"><span class="sidebar__icon" data-icon="creditCards"></span><span class="sidebar__label" data-i18n="nav.creditCards"></span><span class="sidebar__count" id="nav-count-cards" hidden></span></a></li>
           <li><a href="#/categories" data-route="/categories"><span class="sidebar__icon" data-icon="categories"></span><span class="sidebar__label" data-i18n="nav.categories"></span></a></li>
-          <li><a href="#/sync" data-route="/sync"><span class="sidebar__icon" data-icon="cloud"></span><span class="sidebar__label" data-i18n="nav.sync"></span></a></li>
-          <li><a href="#/settings" data-route="/settings"><span class="sidebar__icon" data-icon="settings"></span><span class="sidebar__label" data-i18n="nav.settings"></span></a></li>
         </ul>
       </nav>
       <!-- Ledi: o personagem ocupa o espaço livre do menu (js/core/mascot.js) -->
       <div class="sidebar__mascot" id="sidebar-mascot" hidden></div>
       <div class="sidebar__footer">
-        <div class="sidebar__profile">
-          <span class="sidebar__avatar" id="sidebar-avatar">L</span>
-          <span class="sidebar__profile-text">
-            <strong id="sidebar-space-name">LEDGER</strong>
-            <small><a id="app-state-badge" href="#/sync" data-ledi-hint="mascot.hint.stateBadge"></a> ·<span id="connectivity-badge"></span></small>
-          </span>
-        </div>
+        <!-- Sincronização junto da situação da conexão; Configurações por último. -->
+        <ul class="sidebar__section sidebar__section--footer">
+          <li>
+            <a href="#/sync" data-route="/sync" class="sidebar__sync" id="sidebar-sync" data-state="local">
+              <span class="sidebar__sync-icon"><span class="sidebar__icon" data-icon="cloud"></span><i class="sidebar__sync-dot" aria-hidden="true"></i></span>
+              <span class="sidebar__sync-text">
+                <span class="sidebar__label" data-i18n="nav.sync"></span>
+                <small><span id="app-state-badge"></span> · <span id="connectivity-badge"></span></small>
+              </span>
+            </a>
+          </li>
+          <li><a href="#/settings" data-route="/settings"><span class="sidebar__icon" data-icon="settings"></span><span class="sidebar__label" data-i18n="nav.settings"></span></a></li>
+        </ul>
         <label class="sidebar__language" data-ledi-hint="mascot.hint.language">
           <span class="sidebar__icon" data-icon="globe" data-icon-size="18"></span>
           <span class="visually-hidden" data-i18n="language.label"></span>

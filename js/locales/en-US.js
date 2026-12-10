@@ -567,7 +567,7 @@ export default {
   'settings.profile.title': 'Your profile',
   'settings.profile.nameLabel': 'What should we call you?',
   'settings.profile.namePlaceholder': 'Your name',
-  'settings.profile.nameHint': 'Shown in the greeting, the menu and Ledi messages. Leave blank to show no name.',
+  'settings.profile.nameHint': 'Shown in the greeting and Ledi messages. Leave blank to show no name.',
   'settings.profile.save': 'Save',
   'settings.profile.savedWithName': 'Nice to meet you, {{name}}! Now I know what to call you.',
   'settings.profile.cleared': 'All right, I will not show your name.',

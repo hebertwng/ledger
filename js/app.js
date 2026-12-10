@@ -43,6 +43,7 @@ function renderStaticText() {
     const label = link.querySelector('[data-i18n]');
     if (label) link.title = label.textContent;
   });
+  renderStateBadges(); // o título da Sincronização inclui a situação
   const collapse = document.getElementById('sidebar-collapse');
   if (collapse) collapse.title = t('nav.collapse');
 }
@@ -52,6 +53,13 @@ function renderStateBadges() {
   const connectivityBadge = document.getElementById('connectivity-badge');
   if (stateBadge) stateBadge.textContent = t(`state.${getAppState()}`);
   if (connectivityBadge) connectivityBadge.textContent = t(`connectivity.${getConnectivity()}`);
+  // A bolinha no ícone da nuvem: verde = sincronizado, azul = sincronizando, laranja = atenção.
+  const syncLink = document.getElementById('sidebar-sync');
+  if (syncLink) {
+    const state = getConnectivity() === 'offline' ? 'offline' : getAppState();
+    syncLink.dataset.state = state;
+    syncLink.title = `${t('nav.sync')} · ${stateBadge?.textContent || ''} · ${connectivityBadge?.textContent || ''}`;
+  }
 }
 
 function setupLanguageSwitcher() {

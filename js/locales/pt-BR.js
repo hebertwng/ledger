@@ -567,7 +567,7 @@ export default {
   'settings.profile.title': 'Seu perfil',
   'settings.profile.nameLabel': 'Como você quer ser chamado(a)?',
   'settings.profile.namePlaceholder': 'Seu nome',
-  'settings.profile.nameHint': 'Aparece na saudação, no menu e nas falas de Ledi. Deixe em branco para não exibir nome.',
+  'settings.profile.nameHint': 'Aparece na saudação e nas falas de Ledi. Deixe em branco para não exibir nome.',
   'settings.profile.save': 'Salvar',
   'settings.profile.savedWithName': 'Prazer, {{name}}! Agora já sei como te chamar.',
   'settings.profile.cleared': 'Tudo bem, não vou exibir seu nome.',

@@ -165,45 +165,54 @@
   border-top: 1px solid var(--sidebar-border);
 }
 
-.sidebar__profile {
-  display: flex;
-  align-items: center;
-  gap: 12px;
-  padding: 10px;
-  border-radius: var(--radius-lg);
+/* Rodapé do menu: Sincronização (com a situação da conexão) e Configurações. */
+.sidebar__section--footer {
+  gap: 2px;
+}
+
+.sidebar__sync {
   background: var(--sidebar-hover);
 }
 
-.sidebar__avatar {
-  flex-shrink: 0;
-  width: 36px;
-  height: 36px;
-  border-radius: 12px;
+.sidebar__sync-icon {
+  position: relative;
   display: inline-flex;
-  align-items: center;
-  justify-content: center;
-  background: var(--gradient-brand);
-  color: #fff;
-  font-weight: 800;
+  flex-shrink: 0;
 }
 
-.sidebar__profile-text {
+.sidebar__sync-dot {
+  position: absolute;
+  right: -3px;
+  bottom: -2px;
+  width: 9px;
+  height: 9px;
+  border-radius: 50%;
+  border: 2px solid var(--sidebar-bg);
+  background: #8a90a6;
+}
+
+.sidebar__sync[data-state="authenticated"] .sidebar__sync-dot { background: #3ecf8e; }
+.sidebar__sync[data-state="read_only"] .sidebar__sync-dot { background: #3ecf8e; }
+.sidebar__sync[data-state="syncing"] .sidebar__sync-dot { background: #6f8cff; animation: sync-dot-pulse 1s ease-in-out infinite; }
+.sidebar__sync[data-state="offline"] .sidebar__sync-dot,
+.sidebar__sync[data-state="reconnect"] .sidebar__sync-dot { background: #f5a524; }
+.sidebar__sync[data-state="sync_error"] .sidebar__sync-dot { background: #f2555a; }
+
+@keyframes sync-dot-pulse {
+  50% { opacity: 0.35; }
+}
+
+.sidebar__sync-text {
   display: flex;
   flex-direction: column;
   min-width: 0;
+  flex: 1;
+  line-height: 1.25;
 }
 
-.sidebar__profile-text strong {
-  font-size: 0.9rem;
-  font-weight: 700;
-  color: var(--sidebar-text-strong);
-  overflow: hidden;
-  text-overflow: ellipsis;
-  white-space: nowrap;
-}
-
-.sidebar__profile-text small {
-  font-size: 0.74rem;
+.sidebar__sync-text small {
+  font-size: 0.72rem;
+  font-weight: 500;
   color: var(--sidebar-text);
   overflow: hidden;
   text-overflow: ellipsis;
@@ -247,7 +256,7 @@
 .sidebar-collapsed .sidebar__logo span,
 .sidebar-collapsed .sidebar__label,
 .sidebar-collapsed .sidebar__count,
-.sidebar-collapsed .sidebar__profile-text,
+.sidebar-collapsed .sidebar__sync-text,
 .sidebar-collapsed .sidebar__language select {
   display: none;
 }
@@ -259,12 +268,6 @@
 .sidebar-collapsed .sidebar__section a {
   justify-content: center;
   padding: 10px;
-}
-
-.sidebar-collapsed .sidebar__profile {
-  justify-content: center;
-  padding: 6px;
-  background: transparent;
 }
 
 .sidebar-collapsed .sidebar__language {
