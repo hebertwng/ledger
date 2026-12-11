@@ -111,7 +111,7 @@ function newDraft(kind = 'expense') {
     target: '',
     categoryId: null,
     repeatOpen: false,
-    repeatType: 'recurring',
+    repeatType: 'single',
     frequency: 'monthly',
     endDate: '',
     installmentsTotal: '2',
@@ -721,16 +721,21 @@ function installmentPreviewHtml(draft) {
 }
 
 function repeatSectionHtml(draft) {
-  const kindLabel = draft.kind === 'income' ? t('transactions.form.repeatIncome') : t('transactions.form.repeatExpense');
+  // Sempre visível (antes ficava atrás de um ícone pouco claro); "não se repete" é o padrão.
+  const choice = (value, label, hint) =>
+    `<label class="choice" data-ledi-hint="${hint}"><input type="radio" name="repeatType" value="${value}" ${draft.repeatType === value ? 'checked' : ''} /> ${label}</label>`;
   return `
     <div class="tx-form__section" id="tx-repeat-section">
-      <p class="tx-form__section-title">${kindLabel}</p>
-      <div class="choice-group">
-        <label class="choice"><input type="radio" name="repeatType" value="recurring" ${draft.repeatType === 'recurring' ? 'checked' : ''} /> ${t('transactions.recurrenceType.fixed')}</label>
-        <label class="choice"><input type="radio" name="repeatType" value="installment" ${draft.repeatType === 'installment' ? 'checked' : ''} /> ${t('transactions.recurrenceType.installment')}</label>
+      <p class="tx-form__section-title">${t('transactions.form.recurrenceType')}</p>
+      <div class="choice-group choice-group--repeat">
+        ${choice('single', t('transactions.recurrenceType.single'), 'mascot.hint.repeatSingle')}
+        ${choice('recurring', t('transactions.recurrenceType.fixed'), 'mascot.hint.repeatFixed')}
+        ${choice('installment', t('transactions.recurrenceType.installment'), 'mascot.hint.repeatInstallment')}
       </div>
       ${
-        draft.repeatType === 'installment'
+        draft.repeatType === 'single'
+          ? ''
+          : draft.repeatType === 'installment'
           ? `
             <div class="form-row">
               <div class="form-field">
@@ -833,10 +838,7 @@ function renderForm(context) {
           isEdit
             ? ''
             : `
-              <div class="tx-form__extras">
-                <button type="button" class="tx-form__extra ${draft.repeatOpen ? 'is-active' : ''}" id="tx-toggle-repeat" title="${t('transactions.form.repeat')}" aria-pressed="${draft.repeatOpen}">${iconSvg('repeat', { size: 18 })}</button>
-              </div>
-              ${draft.repeatOpen ? repeatSectionHtml(draft) : ''}
+              ${repeatSectionHtml(draft)}
             `
         }
 
@@ -928,13 +930,10 @@ function renderForm(context) {
     });
   }
 
-  modal.querySelector('#tx-toggle-repeat')?.addEventListener('click', () => {
-    draft.repeatOpen = !draft.repeatOpen;
-    renderForm(context);
-  });
   for (const radio of modal.querySelectorAll('input[name="repeatType"]')) {
     radio.addEventListener('change', () => {
       draft.repeatType = radio.value;
+      draft.repeatOpen = radio.value !== 'single';
       renderForm(context);
     });
   }
