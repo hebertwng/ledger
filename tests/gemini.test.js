@@ -115,3 +115,46 @@ test('gemini: a chave vai só no cabeçalho, e o modelo some → usa o da lista'
   assert.equal(body.systemInstruction.parts[0].text, 'sys');
   assert.equal(body.contents[0].parts[0].text, 'resumo');
 });
+
+test('gemini: modelo sobrecarregado → espera e tenta de novo; se continuar, troca de modelo', async () => {
+  const ok = { ok: true, status: 200, json: async () => ({ candidates: [{ content: { parts: [{ text: 'Oi' }] } }] }) };
+  const busy = { ok: false, status: 503, json: async () => ({ error: { message: 'The model is overloaded.' } }) };
+  const list = { ok: true, status: 200, json: async () => ({ models: [
+    { name: 'models/gemini-flash-latest', supportedGenerationMethods: ['generateContent'] },
+    { name: 'models/gemini-3.8-flash', supportedGenerationMethods: ['generateContent'] },
+  ] }) };
+  const sleeps = [];
+  const sleep = async (ms) => { sleeps.push(ms); };
+
+  // Volta na segunda tentativa, no mesmo modelo.
+  let attempts = 0;
+  const flaky = createGeminiClient({ apiKey: 'AIzaTESTKEY1234567890abcdefgh', sleep, fetchImpl: async () => (++attempts === 1 ? busy : ok) });
+  assert.equal(await flaky.analyze({ systemInstruction: 's', text: 't' }), 'Oi');
+  assert.equal(attempts, 2);
+  assert.deepEqual(sleeps, [1500]);
+
+  // O apelido continua sobrecarregado → usa outro Flash da lista.
+  const urls = [];
+  const down = createGeminiClient({ apiKey: 'AIzaTESTKEY1234567890abcdefgh', sleep, fetchImpl: async (url) => {
+    urls.push(url);
+    if (url.includes('/models?')) return list;
+    return url.includes('gemini-flash-latest') ? busy : ok;
+  } });
+  assert.equal(await down.analyze({ systemInstruction: 's', text: 't' }), 'Oi');
+  assert.ok(urls.at(-1).includes('gemini-3.8-flash:generateContent'));
+
+  // Tudo fora do ar → erro "unavailable"; chave inválida não tenta de novo.
+  const allDown = createGeminiClient({ apiKey: 'AIzaTESTKEY1234567890abcdefgh', sleep, fetchImpl: async (url) => (url.includes('/models?') ? list : busy) });
+  await assert.rejects(allDown.analyze({ systemInstruction: 's', text: 't' }), { code: 'unavailable' });
+  let denied = 0;
+  const badKey = createGeminiClient({ apiKey: 'AIzaTESTKEY1234567890abcdefgh', sleep, fetchImpl: async () => { denied += 1; return { ok: false, status: 403, json: async () => ({}) }; } });
+  await assert.rejects(badKey.analyze({ systemInstruction: 's', text: 't' }), { code: 'invalidKey' });
+  assert.equal(denied, 1);
+});
+
+test('gemini: na troca de modelo, deixa de fora o que falhou e aceita o Flash-Lite', () => {
+  const gen = (name) => ({ name: `models/${name}`, supportedGenerationMethods: ['generateContent'] });
+  assert.equal(pickFlashModel([gen('gemini-3.8-flash'), gen('gemini-3.5-flash')], 'gemini-3.8-flash'), 'gemini-3.5-flash');
+  assert.equal(pickFlashModel([gen('gemini-3.8-flash'), gen('gemini-3.8-flash-lite')], 'gemini-3.8-flash'), 'gemini-3.8-flash-lite');
+  assert.equal(pickFlashModel([gen('gemini-3.8-flash')], 'gemini-3.8-flash'), null);
+});

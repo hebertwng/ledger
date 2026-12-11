@@ -505,7 +505,9 @@ da cópia `LEDGER-copia-antes-de-remover-sync-2026-12-10`, com cortes para ficar
   pontos de atenção, sugestões práticas).
 - **Resposta:** convertida por `markdownToSafeHtml` (todo o texto escapado; só p, ul, ol, li,
   strong e h3). Modelo: apelido `gemini-flash-latest`; se sumir, o Flash estável mais novo da
-  lista de modelos da chave.
+  lista de modelos da chave. Se o Google responder 5xx (modelo sobrecarregado, comum no plano
+  gratuito), o app espera 1,5 s e tenta de novo; se continuar, troca pelo Flash estável mais novo
+  da lista (ou o Flash-Lite) antes de mostrar o erro.
 - **Aviso:** no plano gratuito o Google pode usar o conteúdo enviado para melhorar produtos; o
   aviso aparece na configuração e antes de cada envio, e está na política de privacidade.
 

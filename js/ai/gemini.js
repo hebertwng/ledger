@@ -33,15 +33,19 @@ export function geminiErrorCode(status, detail = {}) {
   return 'failed';
 }
 
-// Pura: escolhe na lista de modelos da chave o Flash estável mais novo que gera texto.
-export function pickFlashModel(models = []) {
-  const candidates = models
+// Pura: escolhe na lista de modelos da chave o Flash estável mais novo que gera texto (se não
+// houver, o Flash-Lite). `exclude` deixa de fora o modelo que acabou de falhar.
+export function pickFlashModel(models = [], exclude = '') {
+  const names = models
     .filter((model) => (model.supportedGenerationMethods || []).includes('generateContent'))
     .map((model) => String(model.name || '').replace(/^models\//, ''))
-    .filter((name) => /^gemini-[\d.]+-flash$/.test(name));
+    .filter((name) => name !== exclude);
   const version = (name) => Number(name.match(/^gemini-([\d.]+)-/)?.[1].split('.').slice(0, 2).join('.') || 0);
-  return candidates.sort((a, b) => version(b) - version(a))[0] || null;
+  const newest = (pattern) => names.filter((name) => pattern.test(name)).sort((a, b) => version(b) - version(a))[0];
+  return newest(/^gemini-[\d.]+-flash$/) || newest(/^gemini-[\d.]+-flash-lite$/) || null;
 }
+
+const wait = (ms) => new Promise((resolve) => setTimeout(resolve, ms));
 
 // Pura: texto da resposta (junta as partes; ignora "pensamentos" do modelo).
 export function answerText(data) {
@@ -56,7 +60,7 @@ export function answerText(data) {
   throw new GeminiError('empty');
 }
 
-export function createGeminiClient({ apiKey, fetchImpl = (...args) => fetch(...args) }) {
+export function createGeminiClient({ apiKey, fetchImpl = (...args) => fetch(...args), retryDelayMs = 1500, sleep = wait }) {
   async function call(path, { method = 'GET', body } = {}) {
     let response;
     try {
@@ -92,18 +96,37 @@ export function createGeminiClient({ apiKey, fetchImpl = (...args) => fetch(...a
     });
   }
 
-  // Se o apelido do modelo deixar de existir, troca pelo Flash estável mais novo e tenta de novo.
+  // Se o modelo estiver sobrecarregado (erro 5xx, comum no plano gratuito em horário de pico),
+  // espera um pouco e tenta de novo; se continuar, ou se o apelido do modelo deixar de existir,
+  // troca pelo Flash estável mais novo da lista e tenta mais uma vez.
   async function generate(systemInstruction, contents, generationConfig = {}) {
+    const send = () => request(systemInstruction, contents, generationConfig);
+    let failure;
     try {
-      return await request(systemInstruction, contents, generationConfig);
+      return await send();
     } catch (error) {
-      if (error.code !== 'notFound') throw error;
-      const list = await call('models?pageSize=100');
-      const fallback = pickFlashModel(list.models);
-      if (!fallback) throw error;
-      model = fallback;
-      return request(systemInstruction, contents, generationConfig);
+      if (error.code !== 'notFound' && error.code !== 'unavailable') throw error;
+      failure = error;
     }
+    if (failure.code === 'unavailable') {
+      await sleep(retryDelayMs);
+      try {
+        return await send();
+      } catch (error) {
+        if (error.code !== 'unavailable') throw error;
+        failure = error;
+      }
+    }
+    let list;
+    try {
+      list = await call('models?pageSize=100');
+    } catch {
+      throw failure;
+    }
+    const fallback = pickFlashModel(list?.models, model);
+    if (!fallback) throw failure;
+    model = fallback;
+    return send();
   }
 
   return {
