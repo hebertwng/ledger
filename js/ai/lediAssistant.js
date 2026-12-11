@@ -202,6 +202,6 @@ export function toFormPrefill(transaction, { categories = [], accounts = [], car
     date: transaction.date,
     categoryId: matchCategory(transaction.category, categories, transaction.kind),
     target: matchSource(transaction.source, { accounts, cards, kind: transaction.kind }),
-    settled: transaction.paid,
+    settled: false, // sempre pendente: a pessoa confirma o pagamento/recebimento no formulário
   };
 }

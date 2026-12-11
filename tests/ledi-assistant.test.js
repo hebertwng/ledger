@@ -88,5 +88,5 @@ test('ledi: lançamento entendido vira campos do formulário', () => {
     { kind: 'expense', amountCents: 125090, date: '2026-12-09', description: 'Mercado', category: 'Mercado', source: 'cartão Visa', paid: null },
     { categories, accounts, cards, locale: 'pt-BR' }
   );
-  assert.deepEqual(prefill, { description: 'Mercado', amount: '1.250,90', date: '2026-12-09', categoryId: 'c-market', target: 'card:k2', settled: null });
+  assert.deepEqual(prefill, { description: 'Mercado', amount: '1.250,90', date: '2026-12-09', categoryId: 'c-market', target: 'card:k2', settled: false });
 });

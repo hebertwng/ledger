@@ -61,8 +61,6 @@ export function openCreateForm(kind, prefill = null) {
     if (typeof prefill.settled === 'boolean') {
       draft.settled = prefill.settled;
       draft.settledTouched = true;
-    } else {
-      draft.settled = draft.date <= todayISODate();
     }
   }
   formState = { mode: 'create', draft };
@@ -107,7 +105,8 @@ function newDraft(kind = 'expense') {
     description: '',
     amount: '',
     date: todayISODate(),
-    settled: true,
+    // Todo lançamento novo nasce pendente: a pessoa confirma o pagamento/recebimento.
+    settled: false,
     settledTouched: false,
     target: '',
     categoryId: null,
@@ -902,13 +901,8 @@ function renderForm(context) {
     modal.querySelector('#tx-installment-preview').innerHTML = installmentPreviewHtml(draft);
   });
 
-  // Data futura sugere "não pago"; passada/hoje sugere "pago" — até o usuário mexer na chave.
   modal.querySelector('#tx-date').addEventListener('change', (event) => {
     draft.date = event.target.value;
-    if (!draft.settledTouched && !isEdit) {
-      draft.settled = draft.date <= todayISODate();
-      settledInput.checked = draft.settled;
-    }
     const endDateInput = modal.querySelector('#tx-end-date');
     if (endDateInput) endDateInput.min = draft.date;
   });
