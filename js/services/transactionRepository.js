@@ -333,12 +333,14 @@ export function selectScopedTransactions(siblings, current, scope) {
 }
 
 // Pura: por padrão preserva lançamentos já pagos/recebidos (seção 11); só os inclui quando o
-// usuário confirma explicitamente (includePaid).
-export function partitionByPaidStatus(transactions, includePaid) {
+// usuário confirma explicitamente (includePaid). O lançamento que a pessoa escolheu (chosenId)
+// sempre entra, pago ou não, como em "somente este": a proteção vale para os outros da série.
+export function partitionByPaidStatus(transactions, includePaid, chosenId = null) {
   if (includePaid) return { toApply: transactions, skipped: [] };
+  const keep = (transaction) => transaction.id === chosenId || !isPaid(transaction);
   return {
-    toApply: transactions.filter((transaction) => !isPaid(transaction)),
-    skipped: transactions.filter((transaction) => isPaid(transaction)),
+    toApply: transactions.filter(keep),
+    skipped: transactions.filter((transaction) => !keep(transaction)),
   };
 }
 
@@ -350,7 +352,7 @@ export async function updateTransactionScoped(spaceId, transactionId, changes, {
 
   const siblings = current.seriesId ? await getSeriesSiblings(spaceId, current.seriesId) : [current];
   const scoped = current.seriesId ? selectScopedTransactions(siblings, current, scope) : [current];
-  const { toApply, skipped } = partitionByPaidStatus(scoped, includePaid);
+  const { toApply, skipped } = partitionByPaidStatus(scoped, includePaid, current.id);
 
   for (const transaction of toApply) {
     let invoiceOverride = {};
@@ -409,7 +411,7 @@ export async function deleteTransactionScoped(spaceId, transactionId, { scope = 
 
   const siblings = current.seriesId ? await getSeriesSiblings(spaceId, current.seriesId) : [current];
   const scoped = current.seriesId ? selectScopedTransactions(siblings, current, scope) : [current];
-  const { toApply, skipped } = partitionByPaidStatus(scoped, includePaid);
+  const { toApply, skipped } = partitionByPaidStatus(scoped, includePaid, current.id);
 
   for (const transaction of toApply) {
     await putRecord('transactions', { ...transaction, deletedAt: now, updatedAt: now, updatedBy: user.uid, version: transaction.version + 1 });

@@ -65,3 +65,12 @@ test('filterTransactions filtra por texto na descrição', () => {
 test('filterTransactions filtra por faixa de valor (valor absoluto)', () => {
   assert.deepEqual(filterTransactions(sampleTransactions, { minAmountCents: 10000 }).map((t) => t.id), ['b']);
 });
+
+test('partitionByPaidStatus: o lançamento escolhido entra mesmo pago; os outros pagos ficam', () => {
+  const { toApply, skipped } = partitionByPaidStatus(installments, false, 't1');
+  assert.deepEqual(toApply.map((t) => t.id), ['t1', 't2', 't3']);
+  assert.equal(skipped.length, 0);
+  const following = selectScopedTransactions(installments, installments[1], 'all');
+  const result = partitionByPaidStatus(following, false, 't2');
+  assert.deepEqual(result.skipped.map((t) => t.id), ['t1']);
+});
